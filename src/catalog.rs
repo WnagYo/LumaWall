@@ -1,6 +1,6 @@
 use chrono::{DateTime, Local, NaiveDateTime};
 use exif::{Exif, In, Tag, Value};
-use image::{ImageDecoder, ImageReader, metadata::Orientation};
+use image::{ImageDecoder, ImageFormat, ImageReader, metadata::Orientation};
 use std::{
     fs::File,
     io::BufReader,
@@ -9,7 +9,7 @@ use std::{
 };
 pub const FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "jfif", "bmp", "webp", "gif", "tiff", "tif", "ico", "pnm", "ppm", "qoi",
-    "tga",
+    "tga", "apng", "pbm", "pgm", "pam",
 ];
 pub fn supported(p: &Path) -> bool {
     p.extension()
@@ -64,7 +64,7 @@ pub fn samples() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(dir.join(".ready"), b"1")?;
     Ok(())
 }
-type City = (f64, f64, &'static str, &'static str);
+type City = (f64, f64, &'static str, &'static str, &'static str);
 static CITIES: LazyLock<Vec<City>> = LazyLock::new(|| {
     include_str!("cities.tsv")
         .lines()
@@ -75,16 +75,18 @@ static CITIES: LazyLock<Vec<City>> = LazyLock::new(|| {
                 a.next()?.parse().ok()?,
                 a.next()?,
                 a.next()?,
+                a.next()?,
             ))
         })
         .collect()
 });
 
-pub fn nearby(lat: f64, lon: f64) -> String {
+fn nearby(lat: f64, lon: f64) -> (String, String) {
     let mut best = 0.45_f64.powi(2);
     let mut result = format!("{lat:.3}°, {lon:.3}°");
+    let mut latin = result.clone();
     let scale = lat.to_radians().cos();
-    for &(y, x, n, country) in CITIES.iter() {
+    for &(y, x, n, country, en) in CITIES.iter() {
         if (y - lat).abs() > 0.45 {
             continue;
         }
@@ -93,9 +95,10 @@ pub fn nearby(lat: f64, lon: f64) -> String {
         if d < best {
             best = d;
             result = format!("{n} · {country}");
+            latin = format!("{en} · {country}");
         }
     }
-    result
+    (result, latin)
 }
 fn gps(ex: &Exif, tag: Tag, sign: Tag) -> Option<f64> {
     let Value::Rational(v) = &ex.get_field(tag, In::PRIMARY)?.value else {
@@ -119,6 +122,8 @@ pub struct Item {
     pub w: u32,
     pub h: u32,
     pub place: String,
+    latin: String,
+    pub animation: Option<ImageFormat>,
     pub time: String,
     pub source: &'static str,
     pub coords: Option<(f64, f64)>,
@@ -126,6 +131,35 @@ pub struct Item {
     pub bytes: u64,
 }
 impl Item {
+    pub fn location(&self) -> &str {
+        crate::i18n::tr(&self.place, &self.latin)
+    }
+    pub fn timestamp(&self) -> &str {
+        if self.time == "时间未知" {
+            crate::i18n::tr("时间未知", "Unknown time")
+        } else {
+            &self.time
+        }
+    }
+    pub fn origin(&self) -> &str {
+        match self.source {
+            "拍摄" => crate::i18n::tr("拍摄", "Taken"),
+            "修改" => crate::i18n::tr("修改", "Modified"),
+            _ => crate::i18n::tr("示例", "Sample"),
+        }
+    }
+    pub fn display_name(&self) -> String {
+        if self.source == "示例" && crate::i18n::english() {
+            format!(
+                "{} {}.png",
+                name(&self.path).chars().take(2).collect::<String>(),
+                self.latin
+            )
+        } else {
+            name(&self.path)
+        }
+    }
+
     pub fn load(path: PathBuf) -> Self {
         let meta = path.metadata().ok();
         let ex = File::open(&path).ok().and_then(|f| {
@@ -144,9 +178,9 @@ impl Item {
             let b = gps(e, Tag::GPSLongitude, Tag::GPSLongitudeRef)?;
             (a.abs() <= 90. && b.abs() <= 180. && (a != 0. || b != 0.)).then_some((a, b))
         });
-        let mut place = coords
+        let (mut place, mut latin) = coords
             .map(|(a, b)| nearby(a, b))
-            .unwrap_or_else(|| "地点未知".into());
+            .unwrap_or_else(|| ("地点未知".into(), "Unknown location".into()));
         let shot = text(Tag::DateTimeOriginal)
             .and_then(|s| NaiveDateTime::parse_from_str(&s, "%Y:%m:%d %H:%M:%S").ok());
         let (mut time, mut source) = if let Some(t) = shot {
@@ -168,6 +202,21 @@ impl Item {
             for (i, p) in PLACES.iter().enumerate() {
                 if name(&path) == format!("{:02} {p}.png", i + 1) {
                     place = p.to_string();
+                    latin = [
+                        "Himalayas",
+                        "Pacific Ocean",
+                        "Mount Fuji",
+                        "Rainforest",
+                        "Deep Space",
+                        "Gold Coast",
+                        "New York",
+                        "Dolomites",
+                        "Sicily",
+                        "Sahara",
+                        "South Pacific",
+                        "Tuscany",
+                    ][i]
+                        .into();
                     time = format!(
                         "2026.{:02}.{:02}   {:02}:{:02}",
                         12 - i,
@@ -179,13 +228,32 @@ impl Item {
                 }
             }
         }
+        let mut animation = None;
         let (w, h) = (|| {
-            let mut dec = ImageReader::open(&path)
-                .ok()?
-                .with_guessed_format()
-                .ok()?
-                .into_decoder()
-                .ok()?;
+            let reader = ImageReader::open(&path).ok()?.with_guessed_format().ok()?;
+            let kind = reader.format()?;
+            let mut dec: Box<dyn ImageDecoder> = match kind {
+                ImageFormat::Png => {
+                    let png = image::codecs::png::PngDecoder::new(reader.into_inner()).ok()?;
+                    if png.is_apng().ok()? {
+                        animation = Some(kind);
+                    }
+                    Box::new(png)
+                }
+                ImageFormat::WebP => {
+                    let webp = image::codecs::webp::WebPDecoder::new(reader.into_inner()).ok()?;
+                    if webp.has_animation() {
+                        animation = Some(kind);
+                    }
+                    Box::new(webp)
+                }
+                _ => {
+                    if kind == ImageFormat::Gif {
+                        animation = Some(kind);
+                    }
+                    Box::new(reader.into_decoder().ok()?)
+                }
+            };
             let (w, h) = dec.dimensions();
             let flipped = matches!(
                 dec.orientation().ok(),
@@ -203,6 +271,8 @@ impl Item {
             w,
             h,
             place,
+            latin,
+            animation,
             time,
             source,
             coords,
@@ -230,7 +300,8 @@ mod tests {
     use super::*;
     #[test]
     fn location() {
-        assert!(nearby(39.9075, 116.39723).contains("北京"));
-        assert!(nearby(-40., -130.).contains('°'));
+        assert!(nearby(39.9075, 116.39723).0.contains("北京"));
+        assert!(nearby(39.9075, 116.39723).1.contains("Beijing"));
+        assert!(nearby(-40., -130.).0.contains('°'));
     }
 }

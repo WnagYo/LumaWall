@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::photo::{self, Res};
 use std::{path::Path, process::Command};
 pub fn reveal(p: &Path) -> Res<()> {
@@ -94,7 +95,7 @@ pub fn print(path: &Path, scale: f32, turn: usize) -> Res<()> {
             return if CommDlgExtendedError() == 0 {
                 Ok(())
             } else {
-                Err("无法打开打印机".into())
+                Err(tr("无法打开打印机", "Cannot open printer.").into())
             };
         }
         let dc = dialog.hDC;
@@ -139,7 +140,11 @@ pub fn print(path: &Path, scale: f32, turn: usize) -> Res<()> {
         }
         DeleteDC(dc);
         if !success {
-            return Err("打印已取消或打印机不可用".into());
+            return Err(tr(
+                "打印已取消或打印机不可用",
+                "Printing canceled or printer unavailable.",
+            )
+            .into());
         }
     }
     Ok(())
@@ -164,6 +169,10 @@ pub fn print(path: &Path, scale: f32, turn: usize) -> Res<()> {
     if status.success() {
         Ok(())
     } else {
-        Err("打印失败，请检查 CUPS 默认打印机".into())
+        Err(tr(
+            "打印失败，请检查 CUPS 默认打印机",
+            "Print failed. Check your default CUPS printer.",
+        )
+        .into())
     }
 }

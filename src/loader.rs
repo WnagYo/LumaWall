@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::photo;
 use crossbeam_channel::{Receiver, Sender, bounded};
 use eframe::egui::{ColorImage, Context, TextureHandle, TextureOptions};
@@ -7,6 +8,9 @@ use std::{
     thread,
 };
 pub fn color(img: &image::DynamicImage) -> ColorImage {
+    if let Some(buf) = img.as_rgba8() {
+        return ColorImage::from_rgba_unmultiplied([buf.width() as _, buf.height() as _], buf);
+    }
     ColorImage::from_rgba_unmultiplied([img.width() as _, img.height() as _], &img.to_rgba8())
 }
 
@@ -53,7 +57,7 @@ impl Loader {
                         }
                         Ok(color(&im))
                     })
-                    .unwrap_or_else(|_| Err("无法解码".into()));
+                    .unwrap_or_else(|_| Err(tr("无法解码", "Decoding failed").into()));
                     if tx.send((key, result)).is_err() {
                         break;
                     }

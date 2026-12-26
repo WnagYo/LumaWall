@@ -22,7 +22,7 @@ footer{margin-top:16px;font-size:13px;color:#64676c}
 <header>
 <div><h1>映廊 · 界面预览</h1><p id="caption" aria-live="polite"></p></div>
 <nav aria-label="切换预览">
-<button data-id="paper">留白</button><button data-id="dark">暗房</button><button data-id="edge">无界</button><button data-id="viewer">看图</button><button data-id="formats">格式关联</button>
+<button data-id="paper">留白</button><button data-id="dark">暗房</button><button data-id="edge">无界</button><button data-id="viewer">看图</button><button data-id="formats">格式关联</button><button data-id="english">English</button>
 </nav>
 </header>
 <img id="shot" width="1180" height="734" src="paper.png" alt="映廊界面">
@@ -30,7 +30,7 @@ footer{margin-top:16px;font-size:13px;color:#64676c}
 </main>
 <script>
 const items=Array.from(document.querySelectorAll('button'));
-const labels=['浅色画布，地点和时间排在照片下方。','深色画布，地点和时间叠在照片底部。','窄间距，鼠标移到照片上才显示信息。','顶部工具栏可选择滚轮翻页或缩放。','常用格式默认勾选，可单独取消或清空。'];
+const labels=['浅色画布，地点和时间排在照片下方。','深色画布，地点和时间叠在照片底部。','窄间距，鼠标移到照片上才显示信息。','顶部工具栏可选择滚轮翻页或缩放。','常用格式默认勾选，可单独取消或清空。','Switch languages in Settings → Language.'];
 let active=0;
 function show(i){
  active=(i+items.length)%items.length;

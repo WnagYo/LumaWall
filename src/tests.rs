@@ -242,3 +242,169 @@ fn direct_file_open_uses_saved_wheel_and_finds_neighbors() {
     assert_eq!(name(&app.items[app.current.unwrap()].path), "图片 2.jpg");
     assert_eq!(app.zoom, 0.);
 }
+// Tiny independent files exercise the actual catalog and image decoders.
+fn animation_fixture(path: &std::path::Path, ext: &str) {
+    use image::{ImageFormat, Rgba, RgbaImage};
+    let colors = [[250, 32, 10, 255], [20, 80, 245, 255]];
+    let mut bytes = vec![];
+    match ext {
+        "gif" => {
+            use image::codecs::gif::{GifEncoder, Repeat};
+            let mut enc = GifEncoder::new(&mut bytes);
+            enc.set_repeat(Repeat::Infinite).unwrap();
+            for (i, c) in colors.into_iter().enumerate() {
+                enc.encode_frame(image::Frame::from_parts(
+                    RgbaImage::from_pixel(8, 4, Rgba(c)),
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms([100, 200][i], 1),
+                ))
+                .unwrap();
+            }
+        }
+        "apng" | "png" => {
+            let mut enc = png::Encoder::new(&mut bytes, 8, 4);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.set_animated(2, 1).unwrap();
+            let mut out = enc.write_header().unwrap();
+            for (i, c) in colors.into_iter().enumerate() {
+                out.set_frame_delay(i as u16 + 1, 10).unwrap();
+                out.write_image_data(&c.repeat(32)).unwrap();
+            }
+            out.finish().unwrap();
+        }
+        "webp" => {
+            fn chunk(buf: &mut Vec<u8>, id: &[u8], payload: &[u8]) {
+                buf.extend_from_slice(id);
+                buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+                buf.extend_from_slice(payload);
+                if payload.len() % 2 == 1 {
+                    buf.push(0)
+                }
+            }
+            bytes.extend_from_slice(b"RIFF0000WEBP");
+            chunk(&mut bytes, b"VP8X", &[2, 0, 0, 0, 7, 0, 0, 3, 0, 0]);
+            chunk(&mut bytes, b"ANIM", &[0, 0, 0, 0, 1, 0]);
+            for (i, c) in colors.into_iter().enumerate() {
+                let mut frame = vec![0, 0, 0, 0, 0, 0, 7, 0, 0, 3, 0, 0, [100, 200][i], 0, 0, 2];
+                let mut encoded = Cursor::new(vec![]);
+                DynamicImage::ImageRgba8(RgbaImage::from_pixel(8, 4, Rgba(c)))
+                    .write_to(&mut encoded, ImageFormat::WebP)
+                    .unwrap();
+                frame.extend_from_slice(&encoded.into_inner()[12..]);
+                chunk(&mut bytes, b"ANMF", &frame);
+            }
+            let size = (bytes.len() - 8) as u32;
+            bytes[4..8].copy_from_slice(&size.to_le_bytes());
+        }
+        _ => unreachable!(),
+    }
+    fs::write(path, bytes).unwrap();
+}
+
+#[test]
+fn animations_use_frame_delays_and_loop_counts() {
+    let dir = Directory::new();
+    for ext in ["gif", "apng", "png", "webp"] {
+        let path = dir.0.join(format!("two.{ext}"));
+        animation_fixture(&path, ext);
+        let it = Item::load(path.clone());
+        assert_eq!((it.w, it.h), (8, 4), "{ext}");
+        assert_eq!(photo::read(&path).unwrap().dimensions(), (8, 4));
+        let mut frames = vec![];
+        animation::decode(&path, it.animation.unwrap(), 64, |f| {
+            frames.push((f.pixels.pixels[0], f.duration.as_millis()));
+            frames.len() < 4
+        })
+        .unwrap();
+        assert_eq!(frames.len(), if ext == "gif" { 4 } else { 2 }, "{ext}");
+        assert!(frames[0].0.r() > 200 && frames[1].0.b() > 200, "{ext}");
+        assert_eq!((frames[0].1, frames[1].1), (100, 200), "{ext}");
+        if ext == "gif" {
+            assert_eq!(frames[..2], frames[2..]);
+        }
+    }
+}
+
+#[test]
+fn advertised_file_types_open_and_scan() {
+    use image::ImageFormat;
+    let dir = Directory::new();
+    for &ext in catalog::FORMATS {
+        let path = dir.0.join(format!("照片.{}", ext.to_uppercase()));
+        match ext {
+            "apng" => animation_fixture(&path, ext),
+            "pbm" => fs::write(&path, b"P4\n8 4\n\x33\x66\x99\xff").unwrap(),
+            "pgm" => fs::write(&path, [&b"P5\n8 4\n255\n"[..], &[127; 32]].concat()).unwrap(),
+            "pnm" | "ppm" => {
+                fs::write(&path, [&b"P6\n8 4\n255\n"[..], &[127; 96]].concat()).unwrap()
+            }
+            "pam" => fs::write(
+                &path,
+                [
+                    &b"P7\nWIDTH 8\nHEIGHT 4\nDEPTH 3\nMAXVAL 255\nTUPLTYPE RGB\nENDHDR\n"[..],
+                    &[127; 96],
+                ]
+                .concat(),
+            )
+            .unwrap(),
+            _ => {
+                let kind = match ext {
+                    "jpg" | "jpeg" | "jfif" => ImageFormat::Jpeg,
+                    _ => ImageFormat::from_extension(ext).unwrap(),
+                };
+                DynamicImage::new_rgb8(8, 4)
+                    .save_with_format(&path, kind)
+                    .unwrap();
+            }
+        }
+        let it = Item::load(path.clone());
+        assert_eq!((it.w, it.h), (8, 4), "{ext}");
+        assert_eq!(photo::read(&path).unwrap().dimensions(), (8, 4), "{ext}");
+        if ext == "gif" {
+            animation::decode(&path, it.animation.unwrap(), 64, |_| {
+                panic!("single-frame GIF should stay still")
+            })
+            .unwrap();
+        } else if ext != "apng" {
+            assert!(it.animation.is_none(), "{ext}");
+        }
+    }
+    assert_eq!(catalog::scan(&dir.0, false).len(), catalog::FORMATS.len());
+}
+
+#[test]
+fn viewer_plays_pauses_and_releases_gif() {
+    let dir = Directory::new();
+    let path = dir.0.join("测试.gif");
+    animation_fixture(&path, "gif");
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), path);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let draw = |app: &mut Gallery| {
+        let _ = ctx.run(RawInput::default(), |ctx| {
+            CentralPanel::default().show(ctx, |ui| app.viewer(ui)).inner
+        });
+    };
+    loop {
+        app.poll(&ctx);
+        if app.current.is_some() {
+            draw(&mut app);
+        }
+        if app.player.as_ref().is_some_and(animation::Player::active) {
+            break;
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    }
+    let player = app.player.as_mut().unwrap();
+    let t = Instant::now();
+    player.toggle(t);
+    assert!(player.paused());
+    player.tick(&ctx, t + Duration::from_secs(20));
+    player.toggle(t + Duration::from_secs(20));
+    assert!(!player.paused());
+    app.action(&ctx, Cmd::Wall).unwrap();
+    assert!(app.player.is_none());
+}

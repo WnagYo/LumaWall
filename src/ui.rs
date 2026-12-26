@@ -59,11 +59,27 @@ fn batch(ui: &mut Ui, cmd: &mut Option<Cmd>) {
         ui,
         cmd,
         &[
-            ("批量图片转换", "Ctrl+M", Batch(Op::Convert)),
-            ("批量重命名", "Ctrl+N", Batch(Op::Rename)),
-            ("批量添加水印", "", Batch(Op::Watermark)),
-            ("批量添加文字", "", Batch(Op::Text)),
-            ("批量照片转正", "", Batch(Op::Auto)),
+            (
+                tr("批量图片转换", "Batch convert"),
+                "Ctrl+M",
+                Batch(Op::Convert),
+            ),
+            (
+                tr("批量重命名", "Batch rename"),
+                "Ctrl+N",
+                Batch(Op::Rename),
+            ),
+            (
+                tr("批量添加水印", "Add watermarks"),
+                "",
+                Batch(Op::Watermark),
+            ),
+            (tr("批量添加文字", "Add text"), "", Batch(Op::Text)),
+            (
+                tr("批量照片转正", "Auto-orient photos"),
+                "",
+                Batch(Op::Auto),
+            ),
         ],
     );
 }
@@ -74,19 +90,19 @@ fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
         &[
             (
                 if top {
-                    "取消窗口置顶"
+                    tr("取消窗口置顶", "Disable always on top")
                 } else {
-                    "窗口始终最前端显示"
+                    tr("窗口始终最前端显示", "Always on top")
                 },
                 "T",
                 Top,
             ),
-            ("打开图片…", "Ctrl+O", Open),
-            ("打开图片管理器", "", Wall),
-            ("打开文件夹…", "Ctrl+Shift+O", Folder),
-            ("示例画廊", "", Demo),
+            (tr("打开图片…", "Open image…"), "Ctrl+O", Open),
+            (tr("打开图片管理器", "Show gallery"), "", Wall),
+            (tr("打开文件夹…", "Open folder…"), "Ctrl+Shift+O", Folder),
+            (tr("示例画廊", "Sample gallery"), "", Demo),
             #[cfg(windows)]
-            ("格式关联与默认应用", "", Default),
+            (tr("格式关联与默认应用", "File associations"), "", Default),
         ],
     );
     ui.separator();
@@ -95,7 +111,10 @@ fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
     menu(
         ui,
         cmd,
-        &[("设置…", "", Settings), ("帮助与快捷键", "F1", Help)],
+        &[
+            (tr("设置…", "Settings…"), "", Settings),
+            (tr("帮助与快捷键", "Help and shortcuts"), "F1", Help),
+        ],
     );
 }
 fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
@@ -103,25 +122,25 @@ fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
         ui,
         cmd,
         &[
-            ("高级打印", "Ctrl+P", Edit(Op::Print)),
-            ("系统打印", "", SystemPrint),
-            ("图片美化", "", Edit(Op::Adjust)),
-            ("复制", "Ctrl+C", Copy),
-            ("图片另存为…", "Ctrl+S", Edit(Op::Save)),
-            ("删除", "Del", Delete),
-            ("裁剪…", "Ctrl+Alt+P", Edit(Op::Crop)),
-            ("格式转换…", "", Edit(Op::Convert)),
-            ("修改图片尺寸…", "Ctrl+E", Edit(Op::Resize)),
-            ("重命名…", "F2", Edit(Op::Rename)),
+            (tr("高级打印", "Advanced print"), "Ctrl+P", Edit(Op::Print)),
+            (tr("系统打印", "System print"), "", SystemPrint),
+            (tr("图片美化", "Adjust colors"), "", Edit(Op::Adjust)),
+            (tr("复制", "Copy"), "Ctrl+C", Copy),
+            (tr("图片另存为…", "Save as…"), "Ctrl+S", Edit(Op::Save)),
+            (tr("删除", "Delete"), "Del", Delete),
+            (tr("裁剪…", "Crop…"), "Ctrl+Alt+P", Edit(Op::Crop)),
+            (tr("格式转换…", "Convert…"), "", Edit(Op::Convert)),
+            (tr("修改图片尺寸…", "Resize…"), "Ctrl+E", Edit(Op::Resize)),
+            (tr("重命名…", "Rename…"), "F2", Edit(Op::Rename)),
             ("", "", Close),
             #[cfg(windows)]
-            ("设为桌面背景", "", Wallpaper),
-            ("使用其他软件打开", "", Other),
-            ("打开新的图片…", "Ctrl+O", Open),
-            ("打开图片所在位置", "", Reveal),
+            (tr("设为桌面背景", "Set as wallpaper"), "", Wallpaper),
+            (tr("使用其他软件打开", "Open with…"), "", Other),
+            (tr("打开新的图片…", "Open another image…"), "Ctrl+O", Open),
+            (tr("打开图片所在位置", "Show in folder"), "", Reveal),
             ("", "", Close),
-            ("图片信息", "I", Info),
-            ("设置…", "", Settings),
+            (tr("图片信息", "Photo information"), "I", Info),
+            (tr("设置…", "Settings…"), "", Settings),
         ],
     );
 }
@@ -137,7 +156,7 @@ fn logo(ui: &mut Ui) {
             Stroke::NONE,
         ));
     }
-    ui.label(RichText::new("映廊").size(20.).strong());
+    ui.label(RichText::new(tr("映廊", "LumaWall")).size(20.).strong());
 }
 fn shade(p: &Painter, r: Rect) {
     let mut mesh = Mesh::default();
@@ -184,12 +203,14 @@ impl Gallery {
                 ui.add_space(9.);
             }
             let title = if self.starred {
-                "我的收藏".to_owned()
+                tr("我的收藏", "Favorites").to_owned()
+            } else if self.opts.folder == catalog::examples() {
+                tr("示例画廊", "Sample gallery").to_owned()
             } else {
                 name(&self.opts.folder)
             };
             let title = if title.is_empty() {
-                "照片墙".to_string()
+                tr("照片墙", "Gallery").to_string()
             } else {
                 title
             };
@@ -207,34 +228,53 @@ impl Gallery {
             .on_hover_text(self.opts.folder.display().to_string());
             ui.add_space(6.);
             ui.label(
-                RichText::new(format!("{} 张", self.order.len()))
-                    .size(14.)
-                    .color(muted),
+                RichText::new(if self.order.len() == 1 {
+                    tr("1 张", "1 photo").to_string()
+                } else {
+                    fmt_tr!("{} 张", "{} photos", self.order.len())
+                })
+                .size(14.)
+                .color(muted),
             );
             if self.loading.is_some() {
                 ui.spinner();
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let more_button = icon(ui, Icon::More, "更多操作", false);
+                let more_button = icon(ui, Icon::More, tr("更多操作", "More"), false);
                 popup(ui, &more_button, |ui| more(ui, &mut self.cmd, self.top));
                 appearance(ui, &mut self.opts.theme);
-                if icon(ui, Icon::Settings, "设置", false).clicked() {
+                if icon(ui, Icon::Settings, tr("设置", "Settings"), false).clicked() {
                     self.cmd = Some(Settings)
                 }
                 ui.add_space(4.);
                 if !edge && !narrow {
-                    if primary(ui, "＋  打开文件夹").clicked() {
+                    if primary(ui, tr("＋  打开文件夹", "+  Open folder")).clicked() {
                         self.cmd = Some(Folder)
                     }
-                } else if icon(ui, Icon::Folder, "打开文件夹", false).clicked() {
+                } else if icon(ui, Icon::Folder, tr("打开文件夹", "Open folder"), false).clicked()
+                {
                     self.cmd = Some(Folder)
                 }
-                if icon(ui, Icon::Image, "打开图片  Ctrl+O", false).clicked() {
+                if icon(
+                    ui,
+                    Icon::Image,
+                    tr("打开图片  Ctrl+O", "Open image  Ctrl+O"),
+                    false,
+                )
+                .clicked()
+                {
                     self.cmd = Some(Open)
                 }
                 ui.add_space(5.);
                 ui.separator();
-                if icon(ui, Icon::Heart, "查看本相册收藏", self.starred).clicked() {
+                if icon(
+                    ui,
+                    Icon::Heart,
+                    tr("查看本相册收藏", "Favorites in this folder"),
+                    self.starred,
+                )
+                .clicked()
+                {
                     self.starred = !self.starred;
                     self.filter();
                     self.selected.clear();
@@ -247,7 +287,7 @@ impl Gallery {
                     } else {
                         Icon::Search
                     },
-                    "搜索地点、日期或文件名",
+                    tr("搜索地点、日期或文件名", "Search by location, date or name"),
                     self.searching,
                 );
                 if toggle.clicked() {
@@ -261,7 +301,7 @@ impl Gallery {
                     let search = ui.add(
                         TextEdit::singleline(&mut self.search)
                             .desired_width(if narrow { 96. } else { 188. })
-                            .hint_text("搜索照片"),
+                            .hint_text(tr("搜索照片", "Search photos")),
                     );
                     if toggle.clicked() {
                         search.request_focus();
@@ -284,13 +324,16 @@ impl Gallery {
                 Layout::centered_and_justified(Direction::TopDown),
                 |ui| {
                     ui.label(if self.loading.is_some() {
-                        "正在读取图片…"
+                        tr("正在读取图片…", "Loading photos…")
                     } else if !self.search.is_empty() {
-                        "没有匹配的照片"
+                        tr("没有匹配的照片", "No matching photos")
                     } else if self.starred {
-                        "点击照片上的心形图标即可收藏"
+                        tr(
+                            "点击照片上的心形图标即可收藏",
+                            "Click a heart to add a favorite",
+                        )
                     } else {
-                        "将图片或文件夹拖到这里"
+                        tr("将图片或文件夹拖到这里", "Drop photos or a folder here")
                     });
                 },
             );
@@ -364,7 +407,7 @@ impl Gallery {
                                 p.text(
                                     r.center(),
                                     Align2::CENTER_CENTER,
-                                    "无法解码",
+                                    tr("无法解码", "Decoding failed"),
                                     FontId::proportional(14.),
                                     muted,
                                 );
@@ -385,7 +428,7 @@ impl Gallery {
                                 r.bottom() - 10.
                             };
                             let font = FontId::proportional(if paper { 15. } else { 17. });
-                            let mut place = it.place.clone();
+                            let mut place = it.location().to_owned();
                             let width = r.width() - if paper { 2. } else { 26. };
                             if p.layout_no_wrap(place.clone(), font.clone(), WHITE)
                                 .size()
@@ -399,9 +442,9 @@ impl Gallery {
                                     + "…";
                             }
                             let info = if it.source == "拍摄" {
-                                it.time.clone()
+                                it.timestamp().to_owned()
                             } else {
-                                format!("{}  {}", it.time, it.source)
+                                format!("{}  {}", it.timestamp(), it.origin())
                             };
                             for dx in [0., 0.35] {
                                 p.text(
@@ -508,8 +551,8 @@ impl Gallery {
                             response.on_hover_text(format!(
                                 "{}  ·  {}  {}",
                                 name(&it.path),
-                                it.place,
-                                it.time
+                                it.location(),
+                                it.timestamp()
                             ));
                         }
                     }
@@ -540,9 +583,9 @@ impl Gallery {
                     ui,
                     Icon::Select,
                     if self.select_mode {
-                        "取消选择"
+                        tr("取消选择", "Clear selection")
                     } else {
-                        "多选"
+                        tr("多选", "Select")
                     },
                     self.select_mode,
                 )
@@ -552,26 +595,50 @@ impl Gallery {
                     self.selected.clear();
                 }
                 if self.select_mode {
-                    ui.colored_label(accent, format!("已选 {}", self.selected.len()));
+                    ui.colored_label(
+                        accent,
+                        fmt_tr!("已选 {}", "{} selected", self.selected.len()),
+                    );
                 }
-                ui.menu_button("批量处理", |ui| batch(ui, &mut self.cmd));
-                if icon(ui, Icon::Play, "幻灯片", false).clicked() {
+                ui.menu_button(tr("批量处理", "Batch tools"), |ui| {
+                    batch(ui, &mut self.cmd)
+                });
+                if icon(ui, Icon::Play, tr("幻灯片", "Slideshow"), false).clicked() {
                     self.cmd = Some(Play)
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if icon(ui, Icon::Plus, "放大照片墙", false).clicked() {
+                if icon(
+                    ui,
+                    Icon::Plus,
+                    tr("放大照片墙", "Enlarge thumbnails"),
+                    false,
+                )
+                .clicked()
+                {
                     self.opts.size = self.wall.resize(1);
                 }
                 ui.add(Slider::new(&mut self.opts.size, wall::MIN..=wall::MAX).show_value(false))
-                    .on_hover_text("Ctrl + 滚轮");
-                if icon(ui, Icon::Minus, "缩小照片墙", false).clicked() {
+                    .on_hover_text(tr("Ctrl + 滚轮", "Ctrl + wheel"));
+                if icon(
+                    ui,
+                    Icon::Minus,
+                    tr("缩小照片墙", "Shrink thumbnails"),
+                    false,
+                )
+                .clicked()
+                {
                     self.opts.size = self.wall.resize(-1);
                 }
                 ui.separator();
-                let labels = ["文件名", "最新优先", "最早优先", "地点"];
+                let labels = [
+                    tr("文件名", "Filename"),
+                    tr("最新优先", "Newest first"),
+                    tr("最早优先", "Oldest first"),
+                    tr("地点", "Location"),
+                ];
                 let prev = self.opts.sort;
-                let sort = icon(ui, Icon::Sort, "排序", false);
+                let sort = icon(ui, Icon::Sort, tr("排序", "Sort"), false);
                 popup(ui, &sort, |ui| {
                     for (i, t) in labels.iter().enumerate() {
                         if ui.selectable_value(&mut self.opts.sort, i, *t).clicked() {
@@ -589,9 +656,9 @@ impl Gallery {
                     ui,
                     Icon::Info,
                     if edge {
-                        "悬停显示地点与时间"
+                        tr("悬停显示地点与时间", "Show location and date on hover")
                     } else {
-                        "显示地点与时间"
+                        tr("显示地点与时间", "Show location and date")
                     },
                     self.opts.meta,
                 )
@@ -614,11 +681,18 @@ impl Gallery {
         ui.horizontal(|ui| {
             ui.set_height(37.);
             ui.spacing_mut().item_spacing.x = 5.;
-            if icon(ui, Icon::Grid, "返回照片墙  Esc", false).clicked() {
+            if icon(
+                ui,
+                Icon::Grid,
+                tr("返回照片墙  Esc", "Back to gallery  Esc"),
+                false,
+            )
+            .clicked()
+            {
                 self.cmd = Some(Wall)
             }
             ui.add_space(4.);
-            let filename = name(&it.path);
+            let filename = it.display_name();
             let max = if narrow { 12 } else { 26 };
             let caption = if filename.chars().count() > max {
                 filename.chars().take(max - 1).collect::<String>() + "…"
@@ -634,21 +708,42 @@ impl Gallery {
                     .size(13.),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let more_button = icon(ui, Icon::More, "更多操作", false);
+                let more_button = icon(ui, Icon::More, tr("更多操作", "More"), false);
                 popup(ui, &more_button, |ui| more(ui, &mut self.cmd, self.top));
                 appearance(ui, &mut self.opts.theme);
-                if icon(ui, Icon::Settings, "设置", false).clicked() {
+                if icon(ui, Icon::Settings, tr("设置", "Settings"), false).clicked() {
                     self.cmd = Some(Settings)
                 }
-                if icon(ui, Icon::Expand, "全屏  F11", self.full).clicked() {
+                if icon(
+                    ui,
+                    Icon::Expand,
+                    tr("全屏  F11", "Full screen  F11"),
+                    self.full,
+                )
+                .clicked()
+                {
                     self.cmd = Some(Full)
                 }
-                let tools = icon(ui, Icon::Edit, "图片工具", false);
+                let tools = icon(ui, Icon::Edit, tr("图片工具", "Photo tools"), false);
                 popup(ui, &tools, |ui| context(ui, &mut self.cmd));
-                if icon(ui, Icon::Info, "图片信息  I", false).clicked() {
+                if icon(
+                    ui,
+                    Icon::Info,
+                    tr("图片信息  I", "Photo information  I"),
+                    false,
+                )
+                .clicked()
+                {
                     self.cmd = Some(Info)
                 }
-                if icon(ui, Icon::Heart, "收藏", self.opts.stars.contains(&it.path)).clicked() {
+                if icon(
+                    ui,
+                    Icon::Heart,
+                    tr("收藏", "Favorite"),
+                    self.opts.stars.contains(&it.path),
+                )
+                .clicked()
+                {
                     self.cmd = Some(Star)
                 }
                 ui.separator();
@@ -708,7 +803,15 @@ impl Gallery {
         let zoom = if self.zoom == 0. { fit } else { self.zoom };
         let bound = (size * zoom - r.size()).max(Vec2::ZERO) * 0.5;
         self.pan = self.pan.clamp(-bound, bound);
-        let full = self.loader.get(&it.path, true);
+        if !self.player_started {
+            self.player = animation::Player::new(ui.ctx(), it);
+            self.player_started = true;
+        }
+        let animated = self
+            .player
+            .as_mut()
+            .and_then(|p| p.tick(ui.ctx(), Instant::now()));
+        let full = animated.map(Ok).or_else(|| self.loader.get(&it.path, true));
         let pending = full.is_none();
         // Keep the next two directions warm for sequential viewing.
         if !pending && self.order.len() > 1 {
@@ -745,7 +848,7 @@ impl Gallery {
                 p.text(
                     r.center(),
                     Align2::CENTER_CENTER,
-                    format!("无法显示图片\n{e}"),
+                    fmt_tr!("无法显示图片\n{e}", "Cannot display image\n{e}"),
                     FontId::proportional(15.),
                     theme.fg(),
                 );
@@ -789,19 +892,42 @@ impl Gallery {
             if icon(
                 ui,
                 if self.play { Icon::Pause } else { Icon::Play },
-                "幻灯片  空格",
+                tr("幻灯片  空格", "Slideshow  Space"),
                 self.play,
             )
             .clicked()
             {
                 self.cmd = Some(Play);
             }
-            if icon(ui, Icon::Rotate, "顺时针旋转", false).clicked() {
+            if let Some(player) = &mut self.player {
+                if player.active() {
+                    let label = if player.paused() {
+                        tr("继续动图", "Resume")
+                    } else {
+                        tr("暂停动图", "Pause")
+                    };
+                    if ui.button(label).clicked() {
+                        player.toggle(Instant::now());
+                        ui.ctx().request_repaint();
+                    }
+                } else if let Some(error) = &player.error {
+                    ui.label(tr("静态预览", "Still preview"))
+                        .on_hover_text(error);
+                }
+            }
+            if icon(
+                ui,
+                Icon::Rotate,
+                tr("顺时针旋转", "Rotate clockwise"),
+                false,
+            )
+            .clicked()
+            {
                 self.angle = (self.angle + 1) % 4;
                 self.zoom = 0.;
             }
             ui.separator();
-            if icon(ui, Icon::Minus, "缩小", false).clicked() {
+            if icon(ui, Icon::Minus, tr("缩小", "Zoom out"), false).clicked() {
                 self.zoom = (zoom / 1.25).max(fit.min(1.) * 0.1);
             }
             if ui
@@ -809,20 +935,20 @@ impl Gallery {
                     Button::new(format!("{:.0}%", zoom * ui.ctx().pixels_per_point() * 100.))
                         .frame(false),
                 )
-                .on_hover_text("原始像素")
+                .on_hover_text(tr("原始像素", "Actual size"))
                 .clicked()
             {
                 self.zoom = 1. / ui.ctx().pixels_per_point();
             }
-            if icon(ui, Icon::Plus, "放大", false).clicked() {
+            if icon(ui, Icon::Plus, tr("放大", "Zoom in"), false).clicked() {
                 self.zoom = (zoom * 1.25).min(fit.max(1.) * 24.);
             }
-            if icon(ui, Icon::Fit, "适应窗口", false).clicked() {
+            if icon(ui, Icon::Fit, tr("适应窗口", "Fit to window"), false).clicked() {
                 self.zoom = 0.;
                 self.pan = Vec2::ZERO;
             }
             ui.add_space(12.);
-            if !narrow {
+            if !narrow && self.player.is_none() {
                 ui.label(
                     RichText::new(format!("{} × {}", it.w, it.h))
                         .color(muted)
@@ -831,12 +957,15 @@ impl Gallery {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.label(
-                    RichText::new(format!("{}  {}", it.time, it.source))
+                    RichText::new(format!("{}  {}", it.timestamp(), it.origin()))
                         .size(13.)
                         .color(muted),
                 );
+                if narrow && self.player.is_some() {
+                    return;
+                }
                 ui.add_space(10.);
-                ui.label(it.place.chars().take(10).collect::<String>());
+                ui.label(it.location().chars().take(10).collect::<String>());
             });
         });
         if turn != 0 {

@@ -4,12 +4,12 @@ impl Gallery {
     pub fn dialogs(&mut self, ctx: &Context) {
         let Some(c) = self.dialog else { return };
         let title = match c {
-            Cmd::Info => "图片信息",
-            Cmd::Settings => "设置",
+            Cmd::Info => tr("图片信息", "Photo information"),
+            Cmd::Settings => tr("设置", "Settings"),
             #[cfg(windows)]
-            Cmd::Default => "图片格式关联",
-            Cmd::Help => "关于映廊与快捷键",
-            Cmd::Delete => "移到回收站",
+            Cmd::Default => tr("图片格式关联", "File associations"),
+            Cmd::Help => tr("关于映廊与快捷键", "About LumaWall and shortcuts"),
+            Cmd::Delete => tr("移到回收站", "Move to trash"),
             Cmd::Batch(op) | Cmd::Edit(op) => op.label(),
             _ => return,
         };
@@ -26,17 +26,26 @@ impl Gallery {
             ui.set_width(430.);
             ScrollArea::vertical().max_height(ctx.screen_rect().height()-160.).show(ui,|ui|{
                 ui.set_max_width(430.);
+                if matches!(c,Cmd::Settings) || cfg!(windows) && c==Cmd::Default {
+                    ui.horizontal(|ui|{
+                        ui.label("语言 / Language");
+                        ui.selectable_value(&mut self.opts.language,Language::System,tr("跟随系统","System"));
+                        ui.selectable_value(&mut self.opts.language,Language::Chinese,"简体中文");
+                        ui.selectable_value(&mut self.opts.language,Language::English,"English");
+                    });
+                    ui.separator();
+                }
                 match c{
                     #[cfg(windows)]
                     Cmd::Default=>{
                         ui.add_space(6.);
-                        ui.heading("用映廊打开哪些图片？");
+                        ui.heading(tr("用映廊打开哪些图片？", "Which images should LumaWall open?"));
                         ui.add_space(3.);
-                        ui.label("勾选后，可在 Windows 的“打开方式”中选择映廊。");
+                        ui.label(tr("勾选后，可在 Windows 的“打开方式”中选择映廊。", "Add LumaWall to “Open with” for these file types."));
                         ui.horizontal(|ui|{
-                            ui.colored_label(muted,format!("已选 {} 种",self.formats.extensions.len()));
-                            if ui.link("全选").clicked(){self.formats.extensions=catalog::FORMATS.iter().map(|s|s.to_string()).collect();}
-                            if ui.link("清空").clicked(){self.formats.extensions.clear();}
+                            ui.colored_label(muted,fmt_tr!("已选 {} 种", "{} selected",self.formats.extensions.len()));
+                            if ui.link(tr("全选", "Select all")).clicked(){self.formats.extensions=catalog::FORMATS.iter().map(|s|s.to_string()).collect();}
+                            if ui.link(tr("清空", "Clear all")).clicked(){self.formats.extensions.clear();}
                         });
                         let mut formats=|ui:&mut Ui,exts:&[&str]|{
                             Grid::new(ui.id().with("types")).num_columns(4).min_col_width(92.).spacing(vec2(8.,12.)).show(ui,|ui|{
@@ -52,59 +61,59 @@ impl Gallery {
                         };
                         ui.add_space(6.);
                         formats(ui,&["jpg","jpeg","png","webp","gif","bmp","tif","tiff","ico","jfif"]);
-                        ui.collapsing("更多格式",|ui|formats(ui,&["pnm","ppm","qoi","tga"]));
+                        ui.collapsing(tr("更多格式", "More file types"),|ui|formats(ui,&["pnm","ppm","qoi","tga","apng","pbm","pgm","pam"]));
                         ui.separator();
                         let any=!self.formats.extensions.is_empty();
                         if !any{self.formats.defaults=false;}
-                        ui.add_enabled(any,Checkbox::new(&mut self.formats.defaults,"设为默认图片浏览器"));
-                        ui.label(RichText::new("将在 Windows 设置中确认默认应用。取消勾选不会替换现有默认应用。").color(muted).size(13.));
+                        ui.add_enabled(any,Checkbox::new(&mut self.formats.defaults,tr("设为默认图片浏览器", "Set as default photo viewer")));
+                        ui.label(RichText::new(tr("将在 Windows 设置中确认默认应用。取消勾选不会替换现有默认应用。", "Confirm defaults in Windows Settings. Unchecking a type leaves its current default unchanged.")).color(muted).size(13.));
                         ui.add_space(6.);
                     }
                     Cmd::Info=>if let Some(i)=id{
                         let item=&self.items[i];
-                        ui.label(RichText::new(name(&item.path)).size(18.).strong());
-                        ui.label(format!("{} × {} 像素     {:.2} MB",item.w,item.h,item.bytes as f64/1_048_576.));
-                        ui.label(format!("{}时间    {}",item.source,item.time));
-                        ui.label(format!("地点    {}",item.place));
-                        if let Some((a,b))=item.coords{ui.label(format!("GPS    {a:.6}, {b:.6}  ·  城市为附近地名"));}
-                        if !item.camera.is_empty(){ui.label(format!("设备    {}",item.camera));}
+                        ui.label(RichText::new(item.display_name()).size(18.).strong());
+                        ui.label(fmt_tr!("{} × {} 像素     {:.2} MB", "{} × {} pixels     {:.2} MB",item.w,item.h,item.bytes as f64/1_048_576.));
+                        ui.label(fmt_tr!("{}时间    {}", "{}    {}",item.origin(),item.timestamp()));
+                        ui.label(fmt_tr!("地点    {}", "Location    {}",item.location()));
+                        if let Some((a,b))=item.coords{ui.label(fmt_tr!("GPS    {a:.6}, {b:.6}  ·  城市为附近地名", "GPS    {a:.6}, {b:.6}  ·  Approximate city"));}
+                        if !item.camera.is_empty(){ui.label(fmt_tr!("设备    {}", "Camera    {}",item.camera));}
                         ui.label(item.path.display().to_string());
-                        if ui.button("打开所在位置").clicked(){self.cmd=Some(Cmd::Reveal);}
+                        if ui.button(tr("打开所在位置", "Show in folder")).clicked(){self.cmd=Some(Cmd::Reveal);}
                     },
                     Cmd::Settings=>{
                         ui.horizontal(|ui|{
-                            ui.label("界面");
+                            ui.label(tr("界面", "Appearance"));
                             for t in Theme::ALL{ui.selectable_value(&mut self.opts.theme,t,t.label());}
                         });
                         #[cfg(windows)]
-                        if ui.button("图片格式关联和默认应用…").clicked(){settings_cmd=Some(Cmd::Default);finish=true;}
-                        ui.checkbox(&mut self.opts.meta,"在照片墙显示地点和时间");
-                        ui.checkbox(&mut self.opts.remember,"下次启动时打开上次的文件夹");
-                        ui.checkbox(&mut self.opts.recursive,"包含子文件夹（重新扫描后生效）");
-                        ui.checkbox(&mut self.opts.cycle,"循环浏览");
-                        ui.horizontal(|ui|{
-                            ui.label("看图时滚轮");
-                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Zoom,"缩放图片");
-                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Navigate,"切换上 / 下一张");
+                        if ui.button(tr("图片格式关联和默认应用…", "File associations and default apps…")).clicked(){settings_cmd=Some(Cmd::Default);finish=true;}
+                        ui.checkbox(&mut self.opts.meta,tr("在照片墙显示地点和时间", "Show locations and dates in the gallery"));
+                        ui.checkbox(&mut self.opts.remember,tr("下次启动时打开上次的文件夹", "Reopen the last folder on startup"));
+                        ui.checkbox(&mut self.opts.recursive,tr("包含子文件夹（重新扫描后生效）", "Include subfolders after rescanning"));
+                        ui.checkbox(&mut self.opts.cycle,tr("循环浏览", "Wrap around at the last photo"));
+                        ui.horizontal_wrapped(|ui|{
+                            ui.label(tr("看图时滚轮", "Mouse wheel"));
+                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Zoom,tr("缩放图片", "Zoom"));
+                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Navigate,tr("切换上 / 下一张", "Previous / next"));
                         });
-                        ui.label(RichText::new("Ctrl + 滚轮始终缩放当前图片或照片墙").size(13.).color(muted));
-                        ui.add(Slider::new(&mut self.opts.delay,1..=60).text("幻灯片间隔（秒）"));
-                        ui.add(Slider::new(&mut self.opts.size,wall::MIN..=wall::MAX).text("墙面列宽"));
-                        ui.label("只在本机读取 EXIF。没有拍摄时间时使用修改时间。");
-                        if ui.button("保存并重新扫描").clicked(){refresh=true;finish=true;}
+                        ui.label(RichText::new(tr("Ctrl + 滚轮始终缩放当前图片或照片墙", "Ctrl + wheel always zooms the photo or gallery")).size(13.).color(muted));
+                        ui.add(Slider::new(&mut self.opts.delay,1..=60).text(tr("幻灯片间隔（秒）", "Slideshow interval (s)")));
+                        ui.add(Slider::new(&mut self.opts.size,wall::MIN..=wall::MAX).text(tr("墙面列宽", "Column width")));
+                        ui.label(tr("只在本机读取 EXIF。没有拍摄时间时使用修改时间。", "EXIF stays on this device. Missing capture dates fall back to the modification time."));
+                        if ui.button(tr("保存并重新扫描", "Save and rescan")).clicked(){refresh=true;finish=true;}
                     }
                     Cmd::Help=>{
-                        ui.heading(concat!("映廊  LumaWall    ",env!("CARGO_PKG_VERSION")));
-                        ui.label("单击照片进入大图，右键打开图片工具。用 Ctrl + 滚轮调整照片墙大小。");
-                        ui.label("← / →   切换照片     滚轮缩放或翻页     拖动平移\n双击 / F11   全屏     空格   幻灯片     Esc   返回\nCtrl + 单击   多选     Shift   连选     Ctrl + A   全选\nI   图片信息     T   置顶     F5   重新扫描\nCtrl + S   另存为     Ctrl + E   修改尺寸\nCtrl + Alt + P   裁剪     Ctrl + P   高级打印");
+                        ui.heading(format!("{}    {}",tr("映廊  LumaWall","LumaWall"),env!("CARGO_PKG_VERSION")));
+                        ui.label(tr("单击照片进入大图，右键打开图片工具。用 Ctrl + 滚轮调整照片墙大小。动图在单图模式自动播放。", "Click to view a photo. Right-click for tools. Ctrl + wheel resizes the gallery. Animations play automatically in the viewer."));
+                        ui.label(tr("← / →   切换照片     滚轮缩放或翻页     拖动平移\n双击 / F11   全屏     空格   幻灯片     Esc   返回\nCtrl + 单击   多选     Shift   连选     Ctrl + A   全选\nI   图片信息     T   置顶     F5   重新扫描\nCtrl + S   另存为     Ctrl + E   修改尺寸\nCtrl + Alt + P   裁剪     Ctrl + P   高级打印", "← / →   Browse     Wheel   Zoom or browse     Drag   Pan\nDouble-click / F11   Full screen     Space   Slideshow\nEsc   Back     I   Info     T   Always on top     F5   Rescan\nCtrl + click   Select     Shift   Range     Ctrl + A   Select all\nCtrl + S   Save as     Ctrl + E   Resize\nCtrl + Alt + P   Crop     Ctrl + P   Advanced print"));
                         ui.separator();
-                        ui.label("地点取自 GPS 附近的城市，示例画廊使用演示地点和时间。");
-                        ui.hyperlink_to("城市数据 © GeoNames · CC BY 4.0","https://www.geonames.org/");
-                        ui.hyperlink_to("GitHub · MIT 开源","https://github.com/WnagYo/LumaWall");
+                        ui.label(tr("地点取自 GPS 附近的城市，示例画廊使用演示地点和时间。", "Locations are nearby cities estimated from GPS. Sample locations and dates are illustrative."));
+                        ui.hyperlink_to(tr("城市数据 © GeoNames · CC BY 4.0", "City data © GeoNames · CC BY 4.0"),"https://www.geonames.org/");
+                        ui.hyperlink_to(tr("GitHub · MIT 开源", "GitHub · MIT license"),"https://github.com/WnagYo/LumaWall");
                     }
                     Cmd::Delete=>if let Some(i)=id{
-                        ui.label(format!("将「{}」移至系统回收站？",name(&self.items[i].path)));
-                        if ui.button(RichText::new("确认移至回收站").color(Color32::LIGHT_RED)).clicked(){
+                        ui.label(fmt_tr!("将「{}」移至系统回收站？", "Move “{}” to the trash?",name(&self.items[i].path)));
+                        if ui.button(RichText::new(tr("确认移至回收站", "Move to trash")).color(Color32::LIGHT_RED)).clicked(){
                             match trash::delete(&self.items[i].path){
                                 Ok(())=>{self.opts.stars.remove(&self.items[i].path);refresh=true;finish=true;}
                                 Err(e)=>self.notify(e.to_string())
@@ -113,7 +122,7 @@ impl Gallery {
                     }
                     Cmd::Edit(_)|Cmd::Batch(_)=>{
                         if let Some(edit)=&mut self.edit{
-                            if edit.batch{ui.colored_label(self.opts.theme.accent(),format!("已选 {} 张  ·  导出副本，跳过重名文件",edit.files.len()));}
+                            if edit.batch{ui.colored_label(self.opts.theme.accent(),fmt_tr!("已选 {} 张  ·  导出副本，跳过重名文件", "{} selected  ·  Save copies and skip existing files",edit.files.len()));}
                             else{ui.label(name(&edit.files[0]));}
                             let item=id.and_then(|i|self.items.get(i));
                             controls(ui,edit,item);
@@ -124,13 +133,13 @@ impl Gallery {
                             }
                             if !matches!(edit.op,Op::Print|Op::Rename){
                                 ui.horizontal(|ui|{
-                                    ui.label("导出格式");
+                                    ui.label(tr("导出格式", "Format"));
                                     ComboBox::from_id_salt("fmt").selected_text(OUTPUT[edit.format].to_uppercase()).show_ui(ui,|ui|{
                                         for (i,ext) in OUTPUT.iter().enumerate(){ui.selectable_value(&mut edit.format,i,ext.to_uppercase());}
                                     });
-                                    if edit.format==1{ui.add(Slider::new(&mut edit.quality,1..=100).text("质量"));}
+                                    if edit.format==1{ui.add(Slider::new(&mut edit.quality,1..=100).text(tr("质量", "Quality")));}
                                 });
-                                ui.label(RichText::new("另存为静态图片，不保留原始 EXIF，不覆盖已有文件。").size(13.).color(muted));
+                                ui.label(RichText::new(tr("另存为静态图片，不保留原始 EXIF，不覆盖已有文件。", "Saves a still image without EXIF. Existing files are skipped.")).size(13.).color(muted));
                             }
                         }
                     }
@@ -141,20 +150,20 @@ impl Gallery {
                 ui.horizontal(|ui|{
                     #[cfg(windows)]
                     if c==Cmd::Default{
-                        if ui::primary(ui,if self.formats.defaults{"保存并打开默认应用"}else{"保存关联"}).clicked(){
+                        if ui::primary(ui,if self.formats.defaults{tr("保存并打开默认应用", "Save and open Default apps")}else{tr("保存关联", "Save file types")}).clicked(){
                             match self.formats.apply(){
-                                Ok(())=>{self.notify("已保存图片格式关联");finish=true;}
+                                Ok(())=>{self.notify(tr("已保存图片格式关联", "File associations saved"));finish=true;}
                                 Err(e)=>self.notify(e.to_string())
                             }
                         }
-                        if ui.button("暂不设置").clicked(){finish=true;}
+                        if ui.button(tr("暂不设置", "Not now")).clicked(){finish=true;}
                         return;
                     }
                     if let Some(ed)=&self.edit{
-                        let label=if ed.batch{"选择输出目录并开始"}else{match ed.op{Op::Rename=>"确认重命名",Op::Print=>if cfg!(windows){"打开打印对话框"}else{"发送至默认打印机"},_=>"另存为…"}};
+                        let label=if ed.batch{tr("选择输出目录并开始", "Choose output folder and start")}else{match ed.op{Op::Rename=>tr("确认重命名", "Rename"),Op::Print=>if cfg!(windows){tr("打开打印对话框", "Open print dialog")}else{tr("发送至默认打印机", "Send to default printer")},_=>tr("另存为…", "Save as…")}};
                         if ui::primary(ui,label).clicked(){submit=true;}
                     }
-                    if ui.button(if self.edit.is_some()||c==Cmd::Delete{"取消"}else{"完成"}).clicked(){finish=true;}
+                    if ui.button(if self.edit.is_some()||c==Cmd::Delete{tr("取消", "Cancel")}else{tr("完成", "Done")}).clicked(){finish=true;}
                 });
                 ui.add_space(4.);
         });
@@ -190,9 +199,9 @@ impl Gallery {
             return Ok(true);
         }
         if ed.op == Op::Rename && !ed.batch {
-            let dst = ed.output(src.parent().ok_or("无效路径")?, 0)?;
+            let dst = ed.output(src.parent().ok_or(tr("无效路径", "Invalid path"))?, 0)?;
             if dst.exists() {
-                return Err("目标文件已存在".into());
+                return Err(tr("目标文件已存在", "The destination file already exists.").into());
             }
             fs::rename(src, &dst).map_err(|e| e.to_string())?;
             if self.opts.stars.remove(src) {
@@ -202,10 +211,10 @@ impl Gallery {
             return Ok(true);
         }
         if ed.op == Op::Watermark && ed.mark.is_none() {
-            return Err("请选择水印图片".into());
+            return Err(tr("请选择水印图片", "Choose a watermark image.").into());
         }
         if matches!(ed.op, Op::Text | Op::Rename) && ed.text.trim().is_empty() {
-            return Err("请填写文字或名称".into());
+            return Err(tr("请填写文字或名称", "Enter text or a name.").into());
         }
         let dest = if ed.batch {
             let Some(dir) = rfd::FileDialog::new().pick_folder() else {
@@ -215,8 +224,9 @@ impl Gallery {
             dir
         } else {
             let ext = OUTPUT[ed.format];
-            let title = format!(
+            let title = fmt_tr!(
                 "{}_编辑.{ext}",
+                "{}_edited.{ext}",
                 src.file_stem().unwrap_or_default().to_string_lossy()
             );
             let Some(p) = rfd::FileDialog::new()
@@ -228,13 +238,17 @@ impl Gallery {
             };
             let target = p.with_extension(ext);
             if target.exists() {
-                return Err("文件已存在，请换一个名字".into());
+                return Err(tr(
+                    "文件已存在，请换一个名字",
+                    "File already exists. Choose another name.",
+                )
+                .into());
             }
             target
         };
         let (tx, rx) = unbounded();
         self.job = Some(rx);
-        self.progress = "准备导出…".into();
+        self.progress = tr("准备导出…", "Preparing export…").into();
         thread::spawn(move || {
             let n = ed.files.len();
             let mut failed = 0;
@@ -252,8 +266,9 @@ impl Gallery {
                     }
                 }
                 let msg = if i + 1 == n {
-                    format!(
+                    fmt_tr!(
                         "已导出 {} 张，失败或跳过 {failed} 张\n{}{error}",
+                        "Exported {}. Failed or skipped {failed}.\n{}{error}",
                         n - failed,
                         dest.display()
                     )
@@ -276,11 +291,14 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
             let (w, h) = (it.w.max(1), it.h.max(1));
             let [x, y, a, b] = &mut ed.area;
             if ed.op == Op::Crop {
-                ui.label("拖动预览图框选，或输入像素坐标");
+                ui.label(tr(
+                    "拖动预览图框选，或输入像素坐标",
+                    "Drag on the preview or enter pixel coordinates.",
+                ));
                 ui.horizontal(|ui| {
-                    ui.add(DragValue::new(x).prefix("左 ").range(0..=w - 1));
-                    ui.add(DragValue::new(y).prefix("上 ").range(0..=h - 1));
-                    if ui.button("重置").clicked() {
+                    ui.add(DragValue::new(x).prefix(tr("左 ", "X ")).range(0..=w - 1));
+                    ui.add(DragValue::new(y).prefix(tr("上 ", "Y ")).range(0..=h - 1));
+                    if ui.button(tr("重置", "Reset")).clicked() {
                         *x = 0;
                         *y = 0;
                         *a = w;
@@ -295,7 +313,7 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
                 if ui
                     .add(
                         DragValue::new(a)
-                            .prefix("宽 ")
+                            .prefix(tr("宽 ", "W "))
                             .range(1..=if crop { w - *x } else { 100000 }),
                     )
                     .changed()
@@ -307,7 +325,7 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
                 if ui
                     .add(
                         DragValue::new(b)
-                            .prefix("高 ")
+                            .prefix(tr("高 ", "H "))
                             .range(1..=if crop { h - *y } else { 100000 }),
                     )
                     .changed()
@@ -317,30 +335,36 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
                     *a = (*b as f64 * w as f64 / h as f64).round().max(1.) as u32;
                 }
                 if !crop {
-                    ui.checkbox(&mut ed.lock, "保持比例");
+                    ui.checkbox(&mut ed.lock, tr("保持比例", "Keep aspect ratio"));
                 }
             });
         }
         Op::Adjust => {
-            ui.add(Slider::new(&mut ed.bright, -120..=120).text("亮度"));
-            ui.add(Slider::new(&mut ed.contrast, -1.0..=1.0).text("对比度"));
-            ui.add(Slider::new(&mut ed.sat, 0.0..=2.0).text("饱和度"));
+            ui.add(Slider::new(&mut ed.bright, -120..=120).text(tr("亮度", "Brightness")));
+            ui.add(Slider::new(&mut ed.contrast, -1.0..=1.0).text(tr("对比度", "Contrast")));
+            ui.add(Slider::new(&mut ed.sat, 0.0..=2.0).text(tr("饱和度", "Saturation")));
         }
         Op::Rename => {
             ui.label(if ed.batch {
-                "文件名前缀（自动追加 0001、0002…）"
+                tr(
+                    "文件名前缀（自动追加 0001、0002…）",
+                    "Filename prefix (followed by 0001, 0002…)",
+                )
             } else {
-                "新文件名（不含扩展名）"
+                tr("新文件名（不含扩展名）", "New filename without extension")
             });
             ui.text_edit_singleline(&mut ed.text);
         }
         Op::Auto => {
-            ui.label("按 EXIF 方向校正，保存时写入转正后的像素。");
+            ui.label(tr(
+                "按 EXIF 方向校正，保存时写入转正后的像素。",
+                "Apply EXIF orientation to pixels in the exported copy.",
+            ));
         }
         Op::Print => {
-            ui.add(Slider::new(&mut ed.scale, 0.1..=1.0).text("可打印区域占比"));
+            ui.add(Slider::new(&mut ed.scale, 0.1..=1.0).text(tr("可打印区域占比", "Print scale")));
             let mut r = ed.angle == 1;
-            ui.checkbox(&mut r, "旋转 90°");
+            ui.checkbox(&mut r, tr("旋转 90°", "Rotate 90°"));
             ed.angle = r as usize;
         }
         Op::Watermark | Op::Text => {
@@ -351,16 +375,27 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
                     ed.mark
                         .as_ref()
                         .map(|p| name(p))
-                        .unwrap_or_else(|| "选择水印图片…".into()),
+                        .unwrap_or_else(|| tr("选择水印图片…", "Choose watermark…").into()),
                 )
                 .clicked()
             {
                 ed.mark = pick().pick_file();
             }
-            ui.add(Slider::new(&mut ed.ratio, 0.01..=0.5).text("相对于短边的高度"));
-            ui.add(Slider::new(&mut ed.opacity, 0.05..=1.0).text("不透明度"));
+            ui.add(
+                Slider::new(&mut ed.ratio, 0.01..=0.5)
+                    .text(tr("相对于短边的高度", "Relative height")),
+            );
+            ui.add(Slider::new(&mut ed.opacity, 0.05..=1.0).text(tr("不透明度", "Opacity")));
             ui.horizontal(|ui| {
-                for (i, label) in ["右下", "居中", "左上", "右上", "左下"].iter().enumerate()
+                for (i, label) in [
+                    tr("右下", "Bottom right"),
+                    tr("居中", "Center"),
+                    tr("左上", "Top left"),
+                    tr("右上", "Top right"),
+                    tr("左下", "Bottom left"),
+                ]
+                .iter()
+                .enumerate()
                 {
                     ui.selectable_value(&mut ed.pos, i, *label);
                 }

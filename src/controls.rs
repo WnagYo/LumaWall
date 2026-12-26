@@ -239,7 +239,7 @@ pub fn popup(ui: &mut Ui, res: &Response, add: impl FnOnce(&mut Ui)) {
     );
 }
 pub fn appearance(ui: &mut Ui, theme: &mut Theme) {
-    let b = icon(ui, Icon::Sun, "切换界面", false);
+    let b = icon(ui, Icon::Sun, tr("切换界面", "Appearance"), false);
     popup(ui, &b, |ui| {
         for t in Theme::ALL {
             let (r, res) = ui.allocate_exact_size(vec2(184., 50.), Sense::click());
@@ -286,21 +286,28 @@ pub fn appearance(ui: &mut Ui, theme: &mut Theme) {
 }
 pub fn wheel_menu(ui: &mut Ui, action: &mut wheel::Action) {
     let label = if *action == wheel::Action::Zoom {
-        "滚轮 · 缩放"
+        tr("滚轮 · 缩放", "Wheel · Zoom")
     } else {
-        "滚轮 · 翻页"
+        tr("滚轮 · 翻页", "Wheel · Browse")
     };
     ui.menu_button(label, |ui| {
         ui.set_min_width(194.);
         for (mode, label) in [
-            (wheel::Action::Navigate, "滚轮切换上 / 下一张"),
-            (wheel::Action::Zoom, "滚轮缩放图片"),
+            (
+                wheel::Action::Navigate,
+                tr("滚轮切换上 / 下一张", "Previous / next photo"),
+            ),
+            (wheel::Action::Zoom, tr("滚轮缩放图片", "Zoom photo")),
         ] {
             if ui.selectable_value(action, mode, label).clicked() {
                 ui.close_menu();
             }
         }
         ui.separator();
-        ui.label(RichText::new("Ctrl + 滚轮始终缩放").size(13.).weak());
+        ui.label(
+            RichText::new(tr("Ctrl + 滚轮始终缩放", "Ctrl + wheel always zooms"))
+                .size(13.)
+                .weak(),
+        );
     });
 }

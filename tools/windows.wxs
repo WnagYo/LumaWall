@@ -1,11 +1,24 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <?ifdef English ?>
+    <?define AppName="LumaWall" ?>
+    <?define Lang="1033" ?>
+    <?define Page="1252" ?>
+    <?define NewerVersion="A newer version of LumaWall is already installed." ?>
+    <?define ImageType="LumaWall image" ?>
+  <?else?>
+    <?define AppName="映廊 LumaWall" ?>
+    <?define Lang="2052" ?>
+    <?define Page="936" ?>
+    <?define NewerVersion="已安装更高版本的映廊。" ?>
+    <?define ImageType="映廊图片" ?>
+  <?endif?>
   <Product Id="*" UpgradeCode="F7B62893-58D5-41EB-8DFF-AF59D1414C85"
-           Name="映廊 LumaWall" Manufacturer="WnagYo" Version="$(var.Version)"
-           Language="2052" Codepage="936">
+           Name="$(var.AppName)" Manufacturer="WnagYo" Version="$(var.Version)"
+           Language="$(var.Lang)" Codepage="$(var.Page)">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
-             InstallPrivileges="limited" Platform="x64" SummaryCodepage="936"/>
-    <MajorUpgrade DowngradeErrorMessage="已安装更高版本的映廊。" />
+             InstallPrivileges="limited" Platform="x64" SummaryCodepage="$(var.Page)"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="$(var.NewerVersion)" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high"/>
     <Icon Id="LumaWall.ico" SourceFile="src\App.ico"/>
     <Property Id="ARPPRODUCTICON" Value="LumaWall.ico"/>
@@ -29,13 +42,13 @@
               <RegistryValue Root="HKCU" Key="Software\LumaWall" Name="InstallPath" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes"/>
               <RegistryValue Root="HKCU" Key="Software\LumaWall" Name="PromptOnLaunch" Value="1" Type="integer"/>
               <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image\shell\open\command" Value="&quot;[#Viewer]&quot; &quot;%1&quot;" Type="string"/>
-              <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image" Value="映廊图片" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image" Value="$(var.ImageType)" Type="string"/>
               <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image\DefaultIcon" Value="&quot;[#Viewer]&quot;,0" Type="string"/>
               <File Id="Viewer" Name="LumaWall.exe" Source="target\release\lumawall.exe"/>
               <File Id="License" Source="LICENSE"/>
               <File Id="Notice" Source="NOTICE.md"/>
               <File Id="Dependencies" Source="THIRD-PARTY.html"/>
-              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="映廊 LumaWall" Target="[#Viewer]" WorkingDirectory="INSTALLFOLDER" Icon="LumaWall.ico"/>
+              <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="$(var.AppName)" Target="[#Viewer]" WorkingDirectory="INSTALLFOLDER" Icon="LumaWall.ico"/>
               <RemoveFolder Id="CleanupApp" Directory="INSTALLFOLDER" On="uninstall"/>
               <RemoveFolder Id="CleanupPrograms" Directory="Programs" On="uninstall"/>
             </Component>

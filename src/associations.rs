@@ -1,4 +1,5 @@
 use crate::catalog;
+use crate::i18n::tr;
 use std::{io, path::PathBuf};
 use winreg::{
     RegKey,
@@ -50,7 +51,10 @@ impl Selection {
     }
     pub fn apply(&self) -> io::Result<()> {
         if self.extensions.is_empty() && self.defaults {
-            return Err(io::Error::other("请先勾选至少一种图片格式。"));
+            return Err(io::Error::other(tr(
+                "请先勾选至少一种图片格式。",
+                "Select at least one file type.",
+            )));
         }
         let root = RegKey::predef(HKEY_CURRENT_USER);
         let exe = installed(&root).unwrap_or(std::env::current_exe()?);
@@ -127,8 +131,11 @@ fn register(root: &RegKey, exe: &std::path::Path, choices: &Selection) -> io::Re
     let (cmd, _) = root.create_subkey(OPEN)?;
     cmd.set_value("", &format!("\"{}\" \"%1\"", exe.display()))?;
     let (caps, _) = root.create_subkey(CAPS)?;
-    caps.set_value("ApplicationName", &"映廊 LumaWall")?;
-    caps.set_value("ApplicationDescription", &"图片浏览与照片墙")?;
+    caps.set_value("ApplicationName", &tr("映廊 LumaWall", "LumaWall"))?;
+    caps.set_value(
+        "ApplicationDescription",
+        &tr("图片浏览与照片墙", "Photo viewer and gallery"),
+    )?;
     caps.set_value("ApplicationIcon", &format!("{},0", exe.display()))?;
     let (formats, _) = caps.create_subkey("FileAssociations")?;
     for &ext in catalog::FORMATS {

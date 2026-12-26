@@ -1,4 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod animation;
+#[macro_use]
+mod i18n;
+use i18n::{Language, tr};
 mod appearance;
 #[cfg(windows)]
 mod associations;
@@ -34,6 +38,7 @@ struct Options {
     size: f32,
     wheel: wheel::Action,
     theme: Theme,
+    language: Language,
     meta: bool,
     recursive: bool,
     delay: u32,
@@ -49,6 +54,7 @@ impl Default for Options {
             size: 206.,
             wheel: wheel::Action::Zoom,
             theme: Theme::default(),
+            language: Language::default(),
             meta: true,
             recursive: false,
             delay: 4,
@@ -110,6 +116,8 @@ struct Gallery {
     wanted: Option<PathBuf>,
     album: u64,
     loader: loader::Loader,
+    player: Option<animation::Player>,
+    player_started: bool,
     wall: wall::Wall,
     wheel: wheel::Wheel,
     zoom: f32,
@@ -145,6 +153,7 @@ impl Gallery {
         } else {
             let _ = Preferences::of(&opts).store(&home());
         }
+        opts.language.activate(ctx);
         opts.theme.set(ctx);
         let path = std::env::args_os()
             .nth(1)
@@ -193,6 +202,8 @@ impl Gallery {
             wanted: None,
             album: 0,
             loader: loader::Loader::new(ctx),
+            player: None,
+            player_started: false,
             wall: wall::Wall::default(),
             wheel: wheel::Wheel::default(),
             zoom: 0.,
@@ -227,6 +238,7 @@ impl Gallery {
         self.search.clear();
         self.starred = false;
         self.loader.reset();
+        self.player = None;
         self.wall.clear();
         self.play = false;
         self.select_mode = false;
@@ -275,8 +287,9 @@ impl Gallery {
                 let it = &items[i];
                 (!self.starred || self.opts.stars.contains(&it.path))
                     && (q.is_empty()
+                        || it.display_name().to_lowercase().contains(&q)
                         || name(&it.path).to_lowercase().contains(&q)
-                        || it.place.to_lowercase().contains(&q)
+                        || it.location().to_lowercase().contains(&q)
                         || it.time.contains(&q))
             })
             .collect();
@@ -289,7 +302,7 @@ impl Gallery {
                 .sort_by(|&i, &j| items[i].time.cmp(&items[j].time)),
             3 => self
                 .order
-                .sort_by(|&i, &j| items[i].place.cmp(&items[j].place)),
+                .sort_by(|&i, &j| items[i].location().cmp(items[j].location())),
             _ => {
                 if self.wanted.is_some() {
                     self.order.sort_by(|&i, &j| {
@@ -300,6 +313,8 @@ impl Gallery {
         }
     }
     fn view(&mut self, id: usize) {
+        self.player = None;
+        self.player_started = false;
         self.current = Some(id);
         self.zoom = 0.;
         self.pan = Vec2::ZERO;
@@ -358,7 +373,7 @@ impl Gallery {
         }
         if let Some(rx) = self.job.clone() {
             for (i, n, msg) in rx.try_iter() {
-                self.progress = format!("正在处理  {i} / {n}");
+                self.progress = fmt_tr!("正在处理  {i} / {n}", "Processing  {i} / {n}");
                 if i == n {
                     self.job = None;
                     self.notify(msg);
@@ -403,6 +418,7 @@ impl Gallery {
             Wall => {
                 self.reveal = self.current.is_some();
                 self.anchor = self.current.or(self.anchor);
+                self.player = None;
                 self.current = None;
                 self.play = false;
                 self.filter();
@@ -442,7 +458,11 @@ impl Gallery {
             }
             Batch(op) => {
                 if self.job.is_some() {
-                    return Err("请等待上一项任务完成".into());
+                    return Err(tr(
+                        "请等待上一项任务完成",
+                        "Wait for the current task to finish.",
+                    )
+                    .into());
                 }
                 let files: Vec<_> = if self.selected.is_empty() {
                     pick().pick_files().unwrap_or_default()
@@ -459,10 +479,10 @@ impl Gallery {
                 }
             }
             _ => {
-                let id = self
-                    .current
-                    .or(self.anchor)
-                    .ok_or("请先打开或右键选择图片")?;
+                let id = self.current.or(self.anchor).ok_or(tr(
+                    "请先打开或右键选择图片",
+                    "Open or right-click a photo first.",
+                ))?;
                 let it = &self.items[id];
                 let p = &it.path;
                 match c {
@@ -487,7 +507,7 @@ impl Gallery {
                         })
                         .map_err(|e| e.to_string())?;
                         self.clipboard = Some(cb);
-                        self.notify("已复制图片");
+                        self.notify(tr("已复制图片", "Image copied"));
                     }
                     Other => system::other(p)?,
                     Reveal => system::reveal(p)?,
@@ -510,7 +530,11 @@ impl Gallery {
                     }
                     Edit(op) => {
                         if self.job.is_some() {
-                            return Err("请等待上一项任务完成".into());
+                            return Err(tr(
+                                "请等待上一项任务完成",
+                                "Wait for the current task to finish.",
+                            )
+                            .into());
                         }
                         let mut ed = photo::Edit::new(op, vec![p.clone()], false, it.w, it.h);
                         if op == Op::Save && self.current.is_some() {
@@ -527,7 +551,7 @@ impl Gallery {
     }
 }
 fn pick() -> rfd::FileDialog {
-    rfd::FileDialog::new().add_filter("图片", catalog::FORMATS)
+    rfd::FileDialog::new().add_filter(tr("图片", "Images"), catalog::FORMATS)
 }
 
 impl eframe::App for Gallery {
@@ -609,7 +633,7 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(icon);
     }
     eframe::run_native(
-        concat!("映廊  ·  LumaWall  ", env!("CARGO_PKG_VERSION")),
+        "LumaWall",
         eframe::NativeOptions {
             viewport,
             ..Default::default()

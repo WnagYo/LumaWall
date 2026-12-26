@@ -11,9 +11,9 @@ impl Theme {
     pub const ALL: [Self; 3] = [Self::Paper, Self::Dark, Self::Edge];
     pub fn label(self) -> &'static str {
         match self {
-            Self::Paper => "留白",
-            Self::Dark => "暗房",
-            Self::Edge => "无界",
+            Self::Paper => tr("留白", "Paper"),
+            Self::Dark => tr("暗房", "Darkroom"),
+            Self::Edge => tr("无界", "Edge"),
         }
     }
     pub fn surface(self) -> Color32 {
@@ -117,12 +117,15 @@ impl Theme {
 pub struct Preferences {
     pub theme: Theme,
     pub wheel: wheel::Action,
+    #[serde(default)]
+    pub language: Language,
 }
 impl Preferences {
     pub fn of(opts: &Options) -> Self {
         Self {
             theme: opts.theme,
             wheel: opts.wheel,
+            language: opts.language,
         }
     }
     pub fn read(dir: &std::path::Path) -> Option<Self> {
@@ -131,6 +134,7 @@ impl Preferences {
     pub fn apply(self, opts: &mut Options) {
         opts.theme = self.theme;
         opts.wheel = self.wheel;
+        opts.language = self.language;
     }
     pub fn store(self, dir: &std::path::Path) -> std::io::Result<()> {
         // Keep older portable clients and stale windows from undoing these preferences on exit.
@@ -144,9 +148,16 @@ impl Gallery {
         let view = Preferences::of(&self.opts);
         if view != self.last_view {
             if let Err(e) = view.store(&home()) {
-                self.notify(format!("偏好保存失败：{e}"));
+                self.notify(fmt_tr!(
+                    "偏好保存失败：{e}",
+                    "Could not save preferences. {e}"
+                ));
             }
             self.opts.save();
+            if view.language != self.last_view.language {
+                view.language.activate(ctx);
+                self.filter();
+            }
             self.last_view = view;
             view.theme.set(ctx);
             ctx.request_repaint();
@@ -154,6 +165,10 @@ impl Gallery {
             self.last_check = Instant::now();
             if let Some(other) = Preferences::read(&home()).filter(|v| *v != view) {
                 other.apply(&mut self.opts);
+                if other.language != self.last_view.language {
+                    other.language.activate(ctx);
+                    self.filter();
+                }
                 self.last_view = other;
                 self.wheel = wheel::Wheel::default();
                 other.theme.set(ctx);
@@ -174,6 +189,7 @@ mod tests {
         let desired = Preferences {
             theme: Theme::Edge,
             wheel: wheel::Action::Navigate,
+            language: Language::English,
         };
         Preferences::of(&opts).store(&dir).unwrap();
         desired.store(&dir).unwrap();

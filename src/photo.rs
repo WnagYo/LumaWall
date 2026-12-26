@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use ab_glyph::{Font, FontArc, ScaleFont, point};
 use image::{
     DynamicImage as Img, GenericImageView, ImageDecoder, ImageFormat as F, ImageReader, Pixel,
@@ -33,19 +34,65 @@ pub fn read(path: &Path) -> Res<Img> {
     let reader = ImageReader::open(path)
         .and_then(|r| r.with_guessed_format())
         .map_err(|e| e.to_string())?;
+    let ico = reader.format() == Some(F::Ico);
     let mut decoder = reader.into_decoder().map_err(|e| e.to_string())?;
     let (w, h) = decoder.dimensions();
     check(w, h)?;
     let orient = decoder.orientation().ok();
-    let mut im = Img::from_decoder(decoder).map_err(|e| e.to_string())?;
+    let mut im = match Img::from_decoder(decoder) {
+        Ok(im) => im,
+        Err(e) if ico => icon_png(path, w, h).ok_or_else(|| e.to_string())?,
+        Err(e) => return Err(e.to_string()),
+    };
     if let Some(o) = orient {
         im.apply_orientation(o);
     }
     Ok(im)
 }
+// Some ICO writers embed RGB or indexed PNGs. The standard ICO decoder requires RGBA.
+fn icon_png(path: &Path, w: u32, h: u32) -> Option<Img> {
+    use std::io::{Read, Seek, SeekFrom};
+    if w > 256 || h > 256 {
+        return None;
+    }
+    let mut file = std::io::BufReader::new(fs::File::open(path).ok()?);
+    let mut header = [0; 6];
+    file.read_exact(&mut header).ok()?;
+    if header[..4] != [0, 0, 1, 0] {
+        return None;
+    }
+    let mut candidate = None;
+    for _ in 0..u16::from_le_bytes([header[4], header[5]]) {
+        let mut e = [0; 16];
+        file.read_exact(&mut e).ok()?;
+        let size = |v: u8| if v == 0 { 256 } else { u32::from(v) };
+        if (size(e[0]), size(e[1])) != (w, h) {
+            continue;
+        }
+        let len = u32::from_le_bytes(e[8..12].try_into().ok()?);
+        let offset = u32::from_le_bytes(e[12..16].try_into().ok()?);
+        if len <= 4_194_304 {
+            candidate = Some((len, offset));
+            break;
+        }
+    }
+    let (len, offset) = candidate?;
+    file.seek(SeekFrom::Start(offset.into())).ok()?;
+    let mut data = vec![0; len as usize];
+    file.read_exact(&mut data).ok()?;
+    let png = image::codecs::png::PngDecoder::new(std::io::Cursor::new(data)).ok()?;
+    if png.dimensions() != (w, h) {
+        return None;
+    }
+    Img::from_decoder(png).ok()
+}
 pub fn check(w: u32, h: u32) -> Res<()> {
     if w == 0 || h == 0 || w as u64 * h as u64 > 120_000_000 || w.max(h) > 100_000 {
-        return Err("尺寸无效或超过 1.2 亿像素".into());
+        return Err(tr(
+            "尺寸无效或超过 1.2 亿像素",
+            "Invalid dimensions or over 120 megapixels.",
+        )
+        .into());
     }
     Ok(())
 }
@@ -56,7 +103,7 @@ pub fn save(img: &Img, path: &Path, quality: u8) -> Res<()> {
         .create_new(true)
         .write(true)
         .open(path)
-        .map_err(|e| format!("无法新建 {}：{e}", path.display()))?;
+        .map_err(|e| fmt_tr!("无法新建 {}：{e}", "Cannot create {}. {e}", path.display()))?;
     let mut writer = BufWriter::new(file);
     let result = match f {
         F::Jpeg => {
@@ -98,16 +145,16 @@ pub enum Op {
 impl Op {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Save => "图片另存为",
-            Self::Convert => "格式转换",
-            Self::Adjust => "图片美化",
-            Self::Crop => "裁剪",
-            Self::Resize => "修改图片尺寸",
-            Self::Rename => "重命名",
-            Self::Watermark => "添加图片水印",
-            Self::Text => "添加文字",
-            Self::Auto => "照片转正",
-            Self::Print => "高级打印",
+            Self::Save => tr("图片另存为", "Save image as"),
+            Self::Convert => tr("格式转换", "Convert"),
+            Self::Adjust => tr("图片美化", "Adjust colors"),
+            Self::Crop => tr("裁剪", "Crop"),
+            Self::Resize => tr("修改图片尺寸", "Resize"),
+            Self::Rename => tr("重命名", "Rename"),
+            Self::Watermark => tr("添加图片水印", "Add watermark"),
+            Self::Text => tr("添加文字", "Add text"),
+            Self::Auto => tr("照片转正", "Auto-orient"),
+            Self::Print => tr("高级打印", "Advanced print"),
         }
     }
 }
@@ -135,7 +182,7 @@ impl Edit {
     pub fn new(op: Op, files: Vec<PathBuf>, batch: bool, w: u32, h: u32) -> Self {
         let text = if op == Op::Rename {
             if batch {
-                "照片_".to_string()
+                tr("照片_", "Photo_").to_string()
             } else {
                 files[0]
                     .file_stem()
@@ -144,7 +191,7 @@ impl Edit {
                     .into_owned()
             }
         } else {
-            "映廊".into()
+            tr("映廊", "LumaWall").into()
         };
         Self {
             op,
@@ -173,7 +220,9 @@ impl Edit {
             Op::Crop => {
                 check(a, b)?;
                 if x.saturating_add(a) > w || y.saturating_add(b) > h {
-                    return Err("裁剪区域超出图片范围".into());
+                    return Err(
+                        tr("裁剪区域超出图片范围", "Crop area is outside the image.").into(),
+                    );
                 }
                 im = im.crop_imm(x, y, a, b)
             }
@@ -200,7 +249,11 @@ impl Edit {
                 let mut mark = if self.op == Op::Text {
                     label(self.text.trim(), height, w)?
                 } else {
-                    let source = read(self.mark.as_ref().ok_or("请选择水印图片")?)?;
+                    let source = read(
+                        self.mark
+                            .as_ref()
+                            .ok_or(tr("请选择水印图片", "Choose a watermark image."))?,
+                    )?;
                     source
                         .resize((w * 95 / 100).max(1), height, FilterType::Lanczos3)
                         .to_rgba8()
@@ -240,7 +293,7 @@ impl Edit {
                 || stem == ".."
                 || stem == "."
             {
-                return Err("文件名无效".into());
+                return Err(tr("文件名无效", "Invalid filename").into());
             }
             let suffix = if self.batch {
                 format!("{:04}", index + 1)
@@ -282,10 +335,14 @@ impl Edit {
 }
 fn label(text: &str, height: u32, max: u32) -> Res<image::RgbaImage> {
     if text.is_empty() {
-        return Err("请输入文字".into());
+        return Err(tr("请输入文字", "Enter some text.").into());
     }
-    let font = FontArc::try_from_vec(FONT.as_ref().ok_or("请安装中文字体")?.clone())
-        .map_err(|_| "无法加载字体")?;
+    let font = FontArc::try_from_vec(
+        FONT.as_ref()
+            .ok_or(tr("请安装中文字体", "Install a compatible font."))?
+            .clone(),
+    )
+    .map_err(|_| tr("无法加载字体", "Could not load font."))?;
     let len = |size: f32| {
         let scaled = font.as_scaled(size);
         text.chars()

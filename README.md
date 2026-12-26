@@ -1,5 +1,7 @@
 # 映廊 LumaWall
 
+**简体中文** · [English](README.en.md)
+
 用 Rust 和 egui 构建的本地图片浏览器。打开文件夹，照片按各自的宽高比排列，显示地点和拍摄时间。双击大图进入全屏。
 
 [下载桌面版](https://github.com/WnagYo/LumaWall/releases/latest) · [查看构建](https://github.com/WnagYo/LumaWall/actions)
@@ -18,17 +20,26 @@
 
 ## 快速上手
 
-- Windows x64 可运行 MSI 安装向导，从开始菜单启动「映廊 LumaWall」。仅为当前用户安装，在系统「已安装的应用」中卸载。便携版解压后运行 LumaWall.exe。macOS 和 Linux 解压后运行 ./lumawall。Linux 建议安装 Noto Sans CJK 和桌面文件选择门户。首次打开时展示 12 张示例插画。
+- 在「设置 → 语言 / Language」选择跟随系统、简体中文或 English，即时生效并自动保存。跟随系统时，中文系统显示简体中文，其他系统显示英文。[英文界面预览](docs/english.png)
+- GIF、动态 WebP 和 APNG（.png 或 .apng）在单图和全屏中自动播放。底部「暂停动图 / 继续动图」控制当前动图，空格键控制相册幻灯片。照片墙使用静态缩略图。
+
+- Windows x64 可运行中文 MSI 安装向导或以 `-en.msi` 结尾的英文安装向导，两者都提供双语应用。安装包未签名。安装后从开始菜单启动「映廊 LumaWall」。仅为当前用户安装，在系统「已安装的应用」中卸载。便携版解压后运行 LumaWall.exe。macOS（Apple 芯片）和 Linux x64 解压后运行 `./lumawall`。macOS 也可打开 LumaWall.app，应用尚未公证。Linux 建议安装 Noto Sans CJK 和桌面文件选择门户。首次打开时展示 12 张示例插画。
 - Windows 安装完成后会弹出[图片格式关联](https://github.com/WnagYo/LumaWall/blob/main/docs/formats.png)。首次预选 10 种常用扩展名，可逐项取消、全选或清空。勾选「设为默认图片浏览器」后，在 Windows 设置中确认默认应用。取消勾选只撤回映廊的格式注册，已有的系统默认选择需在 Windows 中更改。稍后可从「设置 → 图片格式关联和默认应用」重新选择。
 - 单击「打开文件夹」或拖入图片和文件夹。可在设置中包含子目录。照片墙依据转正后的分辨率自动排版，横图占相邻两列，竖图和方图占一列，仅有一列时均按单列显示。保留完整宽高比。用 **Ctrl + 滚轮** 或底部滑块调整列宽，普通滚轮上下浏览。点击心形收藏，收藏视图限当前目录。
 - [单图窗口](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer.png)顶部的「滚轮」按钮可选缩放（初始值）或翻页，也可以在「设置 → 看图时滚轮」中修改。翻页模式下，向下滚动看下一张，向上滚动看上一张。**Ctrl + 滚轮** 始终缩放。双击文件打开时会加载同文件夹中的其他图片。
-- 如果双击图片仍然打开旧的便携版，请检查窗口标题中的版本号。安装 1.2.0 会将映廊自己的打开命令指向安装版。如果曾在 Windows 中直接指定过旧版 EXE，请在「打开方式」中重新选择安装版。
+- 如果双击图片仍然打开旧的便携版，请检查窗口标题中的版本号。安装 1.2.0 或更新版本会将映廊自己的打开命令指向安装版。如果曾在 Windows 中直接指定过旧版 EXE，请在「打开方式」中重新选择安装版。
 - 照片墙读取 EXIF DateTimeOriginal 和 GPS。离线匹配约 50 公里内最近的 GeoNames 城市或城镇，超出范围显示坐标。附近地名是估计值。无 GPS 显示「地点未知」，无拍摄时间使用标有「修改」的文件时间。内置画廊中的地点与日期仅作示例。
 - 单击照片查看大图，拖动平移。左右键翻页，空格播放，F11 全屏，Esc 返回。点击百分比查看原始比例。超大图按显卡纹理上限和 8192 像素长边限制显示，导出从原图重新解码。单图上限为 1.2 亿像素。
 - 右键可查看图片信息、裁剪、调整尺寸、亮度、对比度、饱和度、复制、重命名、移到回收站或打印。Windows 可注册默认看图工具、设置桌面背景。默认关联需本人在 Windows 设置中选择。其他平台打印调用 CUPS 的 lp。
 - Ctrl 单击多选，Shift 连选，Ctrl+A 全选。批量转换、重命名、图片水印、文字和 EXIF 转正均导出副本。批量重命名只复制文件并更新副本名称。单张重命名会改动原文件名。F5 重新扫描，F1 查看帮助。
 
-支持 JPEG、PNG、WebP、GIF、BMP、TIFF、ICO、TGA、PNM 和 QOI 等格式。动画和多页图片仅显示首帧。重新编码的导出文件不保留 EXIF。原始文件、定位、收藏和配置留在本地，配置保存在系统本地应用数据目录的 LumaWall 文件夹。
+## 图片格式与限制
+
+- 识别 18 种扩展名，包括 JPG、JPEG、JFIF、PNG、APNG、GIF、WebP、BMP、TIF、TIFF、ICO、TGA、QOI、PNM、PPM、PBM、PGM 和 PAM。
+- 动图按帧读取，画布超过 1600 万像素或解码器不支持的变体（如 16 位 APNG）会尽可能显示静态预览。多页 TIFF 只显示第一页。
+- 静态导出支持 PNG、JPEG、WebP、BMP、TIFF 和 GIF。重新编码使用默认图像或首帧，不保留动画和 EXIF。批量重命名直接复制原始文件。
+
+原始文件、定位、收藏和配置留在本地，配置保存在系统本地应用数据目录的 LumaWall 文件夹。
 
 ## 开发
 
@@ -40,4 +51,4 @@ cargo run --release --locked
 cargo build --release --locked
 ```
 
-程序接受图片或文件夹路径作为第一个参数。产物位于 target/release。Windows 编译使用 MSVC 与 Windows SDK。要生成安装包，构建后运行 `./tools/installer.ps1 -WixBin <WiX 3.14.1 工具目录>`，MSI 文件位于 dist。使用 MIT 协议，城市数据、示例与依赖说明见 [NOTICE](NOTICE.md)。
+程序接受图片或文件夹路径作为第一个参数。产物位于 target/release。Windows 编译使用 MSVC 与 Windows SDK。要生成安装包，构建后运行 `./tools/installer.ps1 -WixBin <WiX 3.14.1 工具目录>`，添加 `-English` 生成英文向导。MSI 文件位于 dist。使用 MIT 协议，城市数据、示例与依赖说明见 [NOTICE](NOTICE.md)。
