@@ -278,7 +278,7 @@ impl Gallery {
                 ui.colored_label(ACCENT, format!("已选 {}", self.selected.len()));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("批量处理  ˅", |ui| batch(ui, &mut self.cmd));
+                ui.menu_button("批量处理", |ui| batch(ui, &mut self.cmd));
                 if ui
                     .selectable_label(
                         self.select_mode,
@@ -578,7 +578,7 @@ impl Gallery {
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.menu_button("•••", |ui| more(ui, &mut self.cmd, self.top));
-                ui.menu_button("图片工具  ˅", |ui| context(ui, &mut self.cmd));
+                ui.menu_button("图片工具", |ui| context(ui, &mut self.cmd));
                 if ui
                     .button(if self.full { "退出全屏" } else { "全屏" })
                     .clicked()
@@ -632,6 +632,18 @@ impl Gallery {
         self.pan = self.pan.clamp(-bound, bound);
         let full = self.loader.get(&it.path, true);
         let pending = full.is_none();
+        // Keep the next two directions warm for sequential viewing.
+        if !pending && self.order.len() > 1 {
+            for j in [
+                (pos + 1) % self.order.len(),
+                (pos + self.order.len() - 1) % self.order.len(),
+            ] {
+                let adj = &self.items[self.order[j]];
+                if u64::from(adj.w) * u64::from(adj.h) <= 15_000_000 {
+                    let _ = self.loader.get(&adj.path, true);
+                }
+            }
+        }
         let tex = full.or_else(|| self.loader.get(&it.path, false));
         match tex {
             Some(Ok(t)) => {
@@ -721,7 +733,20 @@ impl Gallery {
             return;
         }
         let key = |k| ctx.input(|i| i.key_pressed(k));
-        let m = ctx.input(|i| i.modifiers);
+        // Modifier keys can be released before the frame containing the keypress.
+        let m = ctx.input(|i| {
+            i.events
+                .iter()
+                .find_map(|e| match e {
+                    Event::Key {
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } => Some(*modifiers),
+                    _ => None,
+                })
+                .unwrap_or(i.modifiers)
+        });
         if m.command && key(Key::A) && self.current.is_none() {
             self.select_mode = true;
             self.selected.extend(&self.order);

@@ -2,8 +2,12 @@ name: Desktop
 on:
   push:
     branches: [main]
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Attach Linux and macOS packages to this existing release tag"
+        type: string
+        required: false
 permissions:
   contents: read
 jobs:
@@ -14,7 +18,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux-x64
-          - os: macos-latest
+          - os: macos-15
             platform: macos-arm64
           - os: windows-latest
             platform: windows-x64
@@ -31,15 +35,44 @@ jobs:
         shell: bash
         run: |
           mkdir release
-          cp LICENSE README.md NOTICE.md THIRD-PARTY.html release/
+          cp LICENSE README.md NOTICE.md THIRD-PARTY.html gallery.png release/
           if [[ "$RUNNER_OS" == Windows ]]; then
             cp target/release/lumawall.exe release/LumaWall.exe
             (cd release && 7z a ../LumaWall-windows-x64.zip .)
           else
             cp target/release/lumawall release/
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              mkdir -p release/LumaWall.app/Contents/MacOS
+              cp target/release/lumawall release/LumaWall.app/Contents/MacOS/
+              cp tools/Info.plist release/LumaWall.app/Contents/
+              codesign --force --sign - release/LumaWall.app
+            fi
             tar czf LumaWall-${{ matrix.platform }}.tar.gz -C release .
           fi
       - uses: actions/upload-artifact@v4
         with:
           name: LumaWall-${{ matrix.platform }}
           path: LumaWall-*
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.release != '' && !cancelled()
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: LumaWall-*
+          merge-multiple: true
+      - name: Attach completed builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          for archive in ./*.tar.gz; do
+            test -f "$archive" || continue
+            if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$(basename "$archive")"; then
+              gh release upload "$TAG" "$archive" --repo "$GITHUB_REPOSITORY"
+            fi
+          done

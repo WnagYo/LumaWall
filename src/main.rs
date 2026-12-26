@@ -297,7 +297,15 @@ impl Gallery {
                 if old == 0 && self.wanted.is_some() {
                     self.view(0);
                 }
-                self.filter();
+                if self.opts.sort == 0
+                    && self.search.is_empty()
+                    && !self.starred
+                    && self.wanted.is_none()
+                {
+                    self.order.extend(old..self.items.len());
+                } else {
+                    self.filter();
+                }
             }
             ctx.request_repaint_after(Duration::from_millis(40));
         }
@@ -543,3 +551,6 @@ fn main() -> eframe::Result {
         Box::new(|cc| Ok(Box::new(Gallery::new(&cc.egui_ctx)))),
     )
 }
+
+#[cfg(test)]
+mod tests;

@@ -19,7 +19,7 @@ impl Gallery {
         Window::new(title).id(Id::new("dialog")).open(&mut open).collapsible(false).resizable(false)
         .anchor(Align2::CENTER_CENTER,Vec2::ZERO).show(ctx,|ui|{
             ui.set_width(430.);
-            ScrollArea::vertical().max_height(ctx.screen_rect().height()-115.).show(ui,|ui|{
+            ScrollArea::vertical().max_height(ctx.screen_rect().height()-160.).show(ui,|ui|{
                 ui.set_max_width(430.);
                 match c{
                     Cmd::Info=>if let Some(i)=id{
@@ -80,12 +80,13 @@ impl Gallery {
                                     });
                                     if edit.format==1{ui.add(Slider::new(&mut edit.quality,1..=100).text("质量"));}
                                 });
-                                ui.small("另存为静态图片，不保留原始 EXIF，不覆盖已有文件。");
+                                ui.label(RichText::new("另存为静态图片，不保留原始 EXIF，不覆盖已有文件。").size(13.).color(MUTED));
                             }
                         }
                     }
                     _=>{}
                 }
+            });
                 ui.separator();
                 ui.horizontal(|ui|{
                     if let Some(ed)=&self.edit{
@@ -94,7 +95,7 @@ impl Gallery {
                     }
                     if ui.button(if self.edit.is_some()||c==Cmd::Delete{"取消"}else{"完成"}).clicked(){finish=true;}
                 });
-            });
+                ui.add_space(4.);
         });
         if submit {
             if let Some(ed) = self.edit.clone() {

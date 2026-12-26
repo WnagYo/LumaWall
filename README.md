@@ -4,6 +4,8 @@
 
 [下载桌面版](https://github.com/WnagYo/LumaWall/releases/latest) · [查看构建](https://github.com/WnagYo/LumaWall/actions)
 
+![映廊照片墙，使用示例插画和演示时间](gallery.png)
+
 ## 快速上手
 
 - Windows x64 解压后运行 LumaWall.exe。macOS 和 Linux 解压后运行 ./lumawall。Linux 建议安装 Noto Sans CJK 和桌面文件选择门户。首次打开时展示 12 张示例插画。
