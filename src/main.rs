@@ -47,6 +47,7 @@ struct Options {
     delay: u32,
     cycle: bool,
     autoplay: bool,
+    auto_hide_bars: bool,
     remember: bool,
     sort: usize,
 }
@@ -65,6 +66,7 @@ impl Default for Options {
             delay: 4,
             cycle: true,
             autoplay: true,
+            auto_hide_bars: true,
             remember: true,
             sort: 0,
         }
@@ -132,6 +134,7 @@ struct Gallery {
     angle: usize,
     top: bool,
     full: bool,
+    bars: chrome::ViewerBars,
     play: bool,
     tick: Instant,
     cmd: Option<Cmd>,
@@ -219,6 +222,7 @@ impl Gallery {
             angle: 0,
             top: false,
             full: false,
+            bars: chrome::ViewerBars::default(),
             play: false,
             tick: Instant::now(),
             cmd: None,
@@ -321,6 +325,9 @@ impl Gallery {
         }
     }
     fn view(&mut self, id: usize) {
+        if self.current.is_none() {
+            self.bars = chrome::ViewerBars::default();
+        }
         self.player = None;
         self.player_started = false;
         self.current = Some(id);

@@ -123,8 +123,10 @@ impl Theme {
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Preferences {
-    #[serde(default = "autoplay_default")]
+    #[serde(default = "enabled_by_default")]
     pub autoplay: bool,
+    #[serde(default = "enabled_by_default")]
+    pub auto_hide_bars: bool,
     #[serde(default)]
     pub compact: bool,
     pub theme: Theme,
@@ -132,7 +134,7 @@ pub struct Preferences {
     #[serde(default)]
     pub language: Language,
 }
-fn autoplay_default() -> bool {
+fn enabled_by_default() -> bool {
     true
 }
 impl Preferences {
@@ -141,6 +143,7 @@ impl Preferences {
             theme: opts.theme,
             compact: opts.compact,
             autoplay: opts.autoplay,
+            auto_hide_bars: opts.auto_hide_bars,
             wheel: opts.wheel,
             language: opts.language,
         }
@@ -152,6 +155,7 @@ impl Preferences {
         opts.theme = self.theme;
         opts.compact = self.compact;
         opts.autoplay = self.autoplay;
+        opts.auto_hide_bars = self.auto_hide_bars;
         opts.wheel = self.wheel;
         opts.language = self.language;
     }
@@ -218,6 +222,7 @@ mod tests {
             theme: Theme::Edge,
             compact: true,
             autoplay: false,
+            auto_hide_bars: false,
             wheel: wheel::Action::Navigate,
             language: Language::English,
         };

@@ -455,9 +455,12 @@ fn settings_at_minimum_window_size() {
     assert_eq!(app.opts.language, Language::English);
     click(&mut app, 80., 200.);
     assert_eq!(app.page, Page::Viewer);
-    click(&mut app, 665., 125.);
+    click(&mut app, 665., 117.);
     assert_eq!(app.opts.wheel, wheel::Action::Navigate);
-    click(&mut app, 696., 367.);
+    assert!(app.opts.auto_hide_bars);
+    click(&mut app, 696., 185.);
+    assert!(!app.opts.auto_hide_bars);
+    click(&mut app, 696., 389.);
     assert!(!app.opts.autoplay);
     click(&mut app, 100., 158.);
     assert_eq!(app.page, Page::Wall);
@@ -480,6 +483,7 @@ fn old_preferences_keep_autoplay_on() {
         serde_json::from_str(r#"{"theme":"Dark","wheel":"Navigate","language":"English"}"#)
             .unwrap();
     assert!(old.autoplay);
+    assert!(old.auto_hide_bars);
     assert!(!old.compact);
     assert_eq!(old.language, Language::English);
     assert_eq!(old.wheel, wheel::Action::Navigate);
@@ -517,7 +521,7 @@ fn sidebar_viewer_and_context_controls() {
         );
     };
     let click = |app: &mut Gallery, size, pos, button| {
-        frame(app, size, vec![]);
+        frame(app, size, vec![Event::PointerMoved(pos)]);
         for pressed in [true, false] {
             frame(
                 app,
@@ -576,4 +580,84 @@ fn sidebar_viewer_and_context_controls() {
     }
     click(&mut app, wide, pos2(772., 130.), left);
     assert_eq!(app.cmd.take(), Some(Cmd::Copy));
+}
+
+#[test]
+fn viewer_auto_hide_tracks_edges_menus_and_dragging() {
+    let folder = Directory::new();
+    DynamicImage::new_rgb8(600, 800)
+        .save(folder.0.join("portrait.png"))
+        .unwrap();
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), folder.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.view(0);
+    let frame = |app: &mut Gallery, events| {
+        let _ = ctx.run(
+            RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.))),
+                ..Default::default()
+            },
+            |ctx| {
+                app.keys(ctx);
+                CentralPanel::default()
+                    .frame(Frame::NONE)
+                    .show(ctx, |ui| app.viewer(ui));
+            },
+        );
+        (app.bars.top, app.bars.bottom)
+    };
+    let center = pos2(590., 367.);
+    let top = pos2(590., 12.);
+    let bottom = pos2(1040., 702.);
+    let moved = |p| vec![Event::PointerMoved(p)];
+    let button = |pos, pressed| {
+        vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }]
+    };
+    // At 100%, this photo can pan 33 points vertically in the full canvas.
+    app.zoom = 1.;
+    app.pan.y = 100.;
+    assert_eq!(frame(&mut app, moved(center)), (false, false));
+    assert_eq!(app.pan.y, 33.);
+    assert_eq!(frame(&mut app, moved(top)), (true, false));
+    assert_eq!(frame(&mut app, moved(pos2(590., 61.))), (true, false));
+    assert_eq!(frame(&mut app, moved(center)), (false, false));
+    assert_eq!(frame(&mut app, moved(bottom)), (false, true));
+    frame(&mut app, button(bottom, true));
+    frame(&mut app, button(bottom, false));
+    assert!(ctx.memory(|m| m.any_popup_open()));
+    assert_eq!(frame(&mut app, moved(pos2(1040., 633.))), (false, true));
+    frame(
+        &mut app,
+        vec![Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert!(!ctx.memory(|m| m.any_popup_open()));
+    assert_eq!(app.cmd, None);
+    assert_eq!(frame(&mut app, vec![Event::PointerGone]), (false, false));
+    frame(&mut app, moved(center));
+    frame(&mut app, button(center, true));
+    assert_eq!(frame(&mut app, moved(top)), (false, false));
+    assert!(app.pan.y < 0.);
+    frame(&mut app, button(top, false));
+    app.opts.auto_hide_bars = false;
+    app.pan.y = 120.;
+    assert_eq!(frame(&mut app, moved(center)), (true, true));
+    assert_eq!(app.pan.y, 97.);
+    app.opts.auto_hide_bars = true;
+    assert_eq!(frame(&mut app, moved(bottom)), (false, true));
+    assert_eq!(app.pan.y, 33.);
 }

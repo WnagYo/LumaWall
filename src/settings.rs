@@ -315,23 +315,34 @@ impl LayoutBox {
     fn viewer(&self, ui: &mut Ui, opts: &mut Options) {
         self.row(
             ui,
-            110.,
+            102.,
             tr("鼠标滚轮", "Mouse wheel"),
             tr("按住 Ctrl 滚动始终缩放图片", "Ctrl + wheel always zooms."),
         );
         self.tabs(
             ui,
-            110.,
+            102.,
             &mut opts.wheel,
             &[
                 (wheel::Action::Zoom, tr("缩放图片", "Zoom")),
                 (wheel::Action::Navigate, tr("切换图片", "Browse")),
             ],
         );
-        self.rule(ui, 151.);
+        self.rule(ui, 136.);
         self.toggle(
             ui,
-            191.,
+            170.,
+            tr("自动隐藏工具栏", "Auto-hide toolbars"),
+            tr(
+                "鼠标移到图片窗口顶部或底部时显示对应工具栏",
+                "Move to the top or bottom edge to show that toolbar.",
+            ),
+            &mut opts.auto_hide_bars,
+        );
+        self.rule(ui, 204.);
+        self.toggle(
+            ui,
+            238.,
             tr("循环浏览", "Loop through photos"),
             tr(
                 "浏览到最后一张时回到第一张",
@@ -339,18 +350,18 @@ impl LayoutBox {
             ),
             &mut opts.cycle,
         );
-        self.rule(ui, 231.);
+        self.rule(ui, 272.);
         self.row(
             ui,
-            271.,
+            306.,
             tr("幻灯片间隔", "Slideshow interval"),
             tr("空格键开始或停止放映", "Press Space to start or stop."),
         );
-        self.slider(ui, 271., &mut opts.delay, 1..=60, tr(" 秒", " s"));
-        self.rule(ui, 311.);
+        self.slider(ui, 306., &mut opts.delay, 1..=60, tr(" 秒", " s"));
+        self.rule(ui, 340.);
         self.toggle(
             ui,
-            352.,
+            374.,
             tr("自动播放动图", "Autoplay animations"),
             tr(
                 "适用于 GIF、动态 WebP 和 APNG",

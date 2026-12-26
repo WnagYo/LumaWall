@@ -621,10 +621,10 @@ impl Gallery {
         }
     }
 
-    pub(super) fn viewer_header(&mut self, ui: &mut Ui, id: usize, pos: usize) -> Rect {
+    pub(super) fn viewer_header(&mut self, ui: &mut Ui, id: usize, pos: usize) {
         let t = self.opts.theme;
         let r = ui.max_rect();
-        let y = r.top() + 32.;
+        let y = r.center().y;
         let x = r.left() + 20.;
         let end = r.right() - 18.;
         let center = r.center().x;
@@ -732,12 +732,11 @@ impl Gallery {
         popup(ui, &tools, |ui| context(ui, &mut self.cmd));
         p.vline(end - 116., y - 10. ..=y + 10., Stroke::new(1_f32, t.rule()));
         self.shared_tools(ui, end, y);
-        Rect::from_min_max(r.min + vec2(0., 64.), r.max - vec2(0., 64.))
     }
     pub(super) fn viewer_footer(&mut self, ui: &mut Ui, id: usize, zoom: f32, fit: f32) {
         let t = self.opts.theme;
         let r = ui.max_rect();
-        let y = r.bottom() - 32.;
+        let y = r.center().y;
         let center = r.center().x;
         let end = r.right() - 18.;
         let x = r.left() + 25.;
@@ -915,5 +914,71 @@ impl Gallery {
                     .color(t.muted()),
             );
         });
+    }
+}
+
+// Keep the image's fit and pan bounds independent of the floating controls.
+const BAR_HEIGHT: f32 = 64.;
+#[derive(Default, Clone, Copy)]
+pub(super) struct ViewerBars {
+    pub top: bool,
+    pub bottom: bool,
+}
+impl ViewerBars {
+    pub fn update(&mut self, ui: &Ui, auto_hide: bool, photo: Id) {
+        if !auto_hide {
+            self.top = true;
+            self.bottom = true;
+        } else if !ui.is_enabled() || ui.ctx().is_being_dragged(photo) {
+            *self = Self::default();
+        } else if !ui.memory(|m| m.any_popup_open()) {
+            // Keep a dropdown's parent alive while moving from the bar into the menu.
+            let r = ui.max_rect();
+            let pointer = ui
+                .input(|i| i.pointer.hover_pos())
+                .filter(|p| r.contains(*p));
+            // A wider exit zone prevents flickering near the boundary.
+            let threshold = |visible: bool| if visible { BAR_HEIGHT + 8. } else { 44. };
+            self.top = pointer.is_some_and(|p| p.y - r.top() <= threshold(self.top));
+            self.bottom = pointer.is_some_and(|p| r.bottom() - p.y <= threshold(self.bottom));
+        }
+    }
+    pub fn photo_area(self, mut r: Rect) -> Rect {
+        if self.top {
+            r.min.y += BAR_HEIGHT
+        }
+        if self.bottom {
+            r.max.y -= BAR_HEIGHT
+        }
+        r
+    }
+    pub fn bar(self, ui: &mut Ui, top: bool, auto_hide: bool, t: Theme) -> Option<Ui> {
+        let visible = if top { self.top } else { self.bottom };
+        let key = ("viewer-bar", top);
+        let opacity = if auto_hide {
+            ui.ctx()
+                .animate_bool_with_time(ui.id().with(key), visible, 0.12)
+        } else {
+            1.
+        };
+        if opacity <= 0. && !visible {
+            return None;
+        }
+        let mut area = ui.max_rect();
+        if top {
+            area.max.y = area.min.y + BAR_HEIGHT
+        } else {
+            area.min.y = area.max.y - BAR_HEIGHT
+        }
+        let mut bar = ui.new_child(UiBuilder::new().id_salt(key).max_rect(area));
+        if !visible {
+            bar.disable();
+        }
+        bar.set_opacity(opacity);
+        if auto_hide {
+            bar.painter()
+                .rect_filled(area, 0, t.surface().gamma_multiply(0.96));
+        }
+        Some(bar)
     }
 }

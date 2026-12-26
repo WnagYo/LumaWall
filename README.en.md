@@ -8,7 +8,7 @@ LumaWall is a local photo viewer for Windows, macOS and Linux, built with Rust a
 
 On wider windows, use the sidebar for favorites, batch tools, slideshows and settings. Click the sidebar icon to collapse it. LumaWall remembers this choice. Narrow windows and Edge mode hide the sidebar automatically. Select **Appearance** or click the sun icon to change themes.
 
-In the [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-dark.png), browse photos at the top center and zoom or rotate at the bottom center. Set wheel behavior at the bottom right. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
+The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
 ## Get started
 

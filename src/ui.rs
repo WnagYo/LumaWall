@@ -553,9 +553,13 @@ impl Gallery {
         let id = self.current.unwrap();
         let pos = self.order.iter().position(|&v| v == id).unwrap_or(0);
         let theme = self.opts.theme;
-        let r = self.viewer_header(ui, id, pos);
+        let auto_hide = self.opts.auto_hide_bars;
+        let photo = ui.id().with("photo");
+        self.bars.update(ui, auto_hide, photo);
+        let hit = self.bars.photo_area(ui.max_rect());
+        let r = if auto_hide { ui.max_rect() } else { hit };
         let it = &self.items[id];
-        let response = ui.interact(r, ui.id().with("photo"), Sense::click_and_drag());
+        let response = ui.interact(hit, photo, Sense::click_and_drag());
         let p = ui.painter_at(r);
         p.rect_filled(
             r,
@@ -575,7 +579,7 @@ impl Gallery {
         let mut turn = 0;
         if ui.is_enabled()
             && !ui.memory(|m| m.any_popup_open())
-            && ui.input(|i| i.pointer.hover_pos().is_none_or(|pt| r.contains(pt)))
+            && ui.input(|i| i.pointer.hover_pos().is_none_or(|pt| hit.contains(pt)))
         {
             let navigate = self.opts.wheel == wheel::Action::Navigate;
             if navigate {
@@ -671,7 +675,7 @@ impl Gallery {
 
         if let Some(mouse) = ui
             .input(|i| i.pointer.hover_pos())
-            .filter(|pt| r.contains(*pt))
+            .filter(|pt| hit.contains(*pt))
         {
             for (x, c, which) in [
                 (r.left() + 27., Prev, Icon::Back),
@@ -695,14 +699,19 @@ impl Gallery {
                 }
             }
         }
-        self.viewer_footer(ui, id, zoom, fit);
+        if let Some(mut bar) = self.bars.bar(ui, true, auto_hide, theme) {
+            self.viewer_header(&mut bar, id, pos);
+        }
+        if let Some(mut bar) = self.bars.bar(ui, false, auto_hide, theme) {
+            self.viewer_footer(&mut bar, id, zoom, fit);
+        }
         if turn != 0 {
             self.step(-(turn as isize));
             ui.ctx().request_repaint();
         }
     }
     pub fn keys(&mut self, ctx: &Context) {
-        if ctx.wants_keyboard_input() {
+        if ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) {
             return;
         }
         let key = |k| ctx.input(|i| i.key_pressed(k));
