@@ -38,15 +38,21 @@ impl Gallery {
                         ui.checkbox(&mut self.opts.remember,"下次启动时打开上次的文件夹");
                         ui.checkbox(&mut self.opts.recursive,"包含子文件夹（重新扫描后生效）");
                         ui.checkbox(&mut self.opts.cycle,"循环浏览");
+                        ui.horizontal(|ui|{
+                            ui.label("看图时滚轮");
+                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Zoom,"缩放图片");
+                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Navigate,"切换上 / 下一张");
+                        });
+                        ui.label(RichText::new("Ctrl + 滚轮始终缩放当前图片或照片墙").size(13.).color(MUTED));
                         ui.add(Slider::new(&mut self.opts.delay,1..=60).text("幻灯片间隔（秒）"));
-                        ui.add(Slider::new(&mut self.opts.size,158.0..=360.).text("墙面列宽"));
+                        ui.add(Slider::new(&mut self.opts.size,wall::MIN..=wall::MAX).text("墙面列宽"));
                         ui.label("只在本机读取 EXIF。没有拍摄时间时使用修改时间。");
                         if ui.button("保存并重新扫描").clicked(){refresh=true;finish=true;}
                     }
                     Cmd::Help=>{
-                        ui.heading("映廊  LumaWall    1.0");
-                        ui.label("单击照片进入大图，右键打开图片工具。拖入文件夹切换相册。");
-                        ui.label("← / →   切换照片     滚轮缩放     拖动平移\n双击 / F11   全屏     空格   幻灯片     Esc   返回\nCtrl + 单击   多选     Shift   连选     Ctrl + A   全选\nI   图片信息     T   置顶     F5   重新扫描\nCtrl + S   另存为     Ctrl + E   修改尺寸\nCtrl + Alt + P   裁剪     Ctrl + P   高级打印");
+                        ui.heading("映廊  LumaWall    1.1");
+                        ui.label("单击照片进入大图，右键打开图片工具。用 Ctrl + 滚轮调整照片墙大小。");
+                        ui.label("← / →   切换照片     滚轮缩放或翻页     拖动平移\n双击 / F11   全屏     空格   幻灯片     Esc   返回\nCtrl + 单击   多选     Shift   连选     Ctrl + A   全选\nI   图片信息     T   置顶     F5   重新扫描\nCtrl + S   另存为     Ctrl + E   修改尺寸\nCtrl + Alt + P   裁剪     Ctrl + P   高级打印");
                         ui.separator();
                         ui.label("地点取自 GPS 附近的城市，示例画廊使用演示地点和时间。");
                         ui.hyperlink_to("城市数据 © GeoNames · CC BY 4.0","https://www.geonames.org/");

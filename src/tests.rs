@@ -122,3 +122,79 @@ fn edits_and_batch() {
     ed.text = "../outside".into();
     assert!(ed.output(&dir.0, 0).is_err());
 }
+
+#[test]
+fn viewer_and_wall_wheel_routing() {
+    let dir = Directory::new();
+    for (i, (w, h)) in [(120, 60), (60, 120), (60, 60)].into_iter().enumerate() {
+        DynamicImage::new_rgb8(w, h)
+            .save(dir.0.join(format!("{i}.png")))
+            .unwrap();
+    }
+    let ctx = Context::default();
+    let opts: Options = serde_json::from_str(r#"{"size":206}"#).unwrap();
+    assert_eq!(opts.wheel, wheel::Action::Zoom);
+    let mut app = Gallery::start(&ctx, opts, dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    let run = |app: &mut Gallery, amount: f32, ctrl: bool| {
+        let modifiers = Modifiers {
+            ctrl,
+            command: ctrl,
+            ..Default::default()
+        };
+        let mut events = vec![Event::PointerMoved(pos2(300., 235.))];
+        if amount != 0. {
+            events.push(Event::MouseWheel {
+                unit: MouseWheelUnit::Line,
+                delta: vec2(0., amount),
+                modifiers,
+            });
+        }
+        let input = RawInput {
+            events,
+            modifiers,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.))),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            CentralPanel::default().show(ctx, |ui| {
+                if app.current.is_some() {
+                    app.viewer(ui)
+                } else {
+                    app.wall(ui)
+                }
+            });
+        });
+    };
+    run(&mut app, 0., false);
+    let width = app.wall.rects[0].width();
+    run(&mut app, 1., true);
+    assert!(app.wall.rects[0].width() > width);
+    run(&mut app, -1., true);
+    assert!((app.wall.rects[0].width() - width).abs() < 0.1);
+    run(&mut app, -1., false);
+    assert!((app.wall.rects[0].width() - width).abs() < 0.1);
+    app.view(0);
+    run(&mut app, 0., false);
+    app.opts.wheel = wheel::Action::Navigate;
+    run(&mut app, -1., false);
+    assert_eq!(app.current, Some(1));
+    run(&mut app, 0., false);
+    assert_eq!(app.current, Some(1));
+    run(&mut app, 1., false);
+    assert_eq!(app.current, Some(0));
+    run(&mut app, 1., true);
+    assert!(app.zoom > 0.);
+    assert_eq!(app.current, Some(0));
+    let stored = serde_json::to_vec(&app.opts).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Options>(&stored).unwrap().wheel,
+        wheel::Action::Navigate
+    );
+    app.view(1);
+    app.opts.wheel = wheel::Action::Zoom;
+    run(&mut app, 1., false);
+    assert!(app.zoom > 0.);
+    assert_eq!(app.current, Some(1));
+}

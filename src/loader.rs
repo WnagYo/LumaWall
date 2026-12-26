@@ -43,8 +43,13 @@ impl Loader {
                     };
                     let result = std::panic::catch_unwind(|| {
                         let mut im = photo::read(&key.0)?;
-                        if im.width().max(im.height()) > limit || (!key.1 && im.width() > 420) {
-                            im = im.thumbnail(if key.1 { limit } else { 420 }, limit);
+                        let limit = if !key.1 && im.width() > im.height() {
+                            1024
+                        } else {
+                            limit
+                        };
+                        if im.width().max(im.height()) > limit {
+                            im = im.thumbnail(limit, limit);
                         }
                         Ok(color(&im))
                     })

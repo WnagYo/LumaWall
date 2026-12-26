@@ -54,7 +54,7 @@ pub fn samples() -> Result<(), Box<dyn std::error::Error>> {
     let (w, h) = (sheet.width() / 4, sheet.height() / 3);
     for (i, place) in PLACES.iter().enumerate() {
         let path = dir.join(format!("{:02} {place}.png", i + 1));
-        let height = [455, 320, 396, 445, 255, 348, 431, 258, 388, 370, 459, 325][i];
+        let height = [455, 392, 170, 445, 166, 348, 431, 162, 388, 370, 459, 164][i];
         let x = i as u32 % 4 * w + 3;
         let y = i as u32 / 4 * h + (h - height) / 2;
         if !path.exists() {

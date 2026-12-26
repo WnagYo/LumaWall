@@ -5,6 +5,8 @@ mod loader;
 mod photo;
 mod system;
 mod ui;
+mod wall;
+mod wheel;
 use catalog::{Item, home, name};
 use crossbeam_channel::{Receiver, unbounded};
 use eframe::egui::*;
@@ -29,6 +31,7 @@ struct Options {
     folder: PathBuf,
     stars: HashSet<PathBuf>,
     size: f32,
+    wheel: wheel::Action,
     meta: bool,
     recursive: bool,
     delay: u32,
@@ -42,6 +45,7 @@ impl Default for Options {
             folder: catalog::examples(),
             stars: HashSet::new(),
             size: 206.,
+            wheel: wheel::Action::Zoom,
             meta: true,
             recursive: false,
             delay: 4,
@@ -98,6 +102,8 @@ struct Gallery {
     wanted: Option<PathBuf>,
     album: u64,
     loader: loader::Loader,
+    wall: wall::Wall,
+    wheel: wheel::Wheel,
     zoom: f32,
     pan: Vec2,
     angle: usize,
@@ -125,6 +131,7 @@ impl Gallery {
             .and_then(|v| serde_json::from_slice(&v).ok())
             .unwrap_or_default();
         opts.sort = opts.sort.min(3);
+        opts.size = opts.size.clamp(wall::MIN, wall::MAX);
         let path = std::env::args_os()
             .nth(1)
             .map(PathBuf::from)
@@ -137,6 +144,9 @@ impl Gallery {
                     catalog::examples()
                 }
             });
+        Self::start(ctx, opts, path)
+    }
+    fn start(ctx: &Context, opts: Options, path: PathBuf) -> Self {
         let mut app = Self {
             opts,
             items: vec![],
@@ -150,6 +160,8 @@ impl Gallery {
             wanted: None,
             album: 0,
             loader: loader::Loader::new(ctx),
+            wall: wall::Wall::default(),
+            wheel: wheel::Wheel::default(),
             zoom: 0.,
             pan: Vec2::ZERO,
             angle: 0,
@@ -182,6 +194,7 @@ impl Gallery {
         self.search.clear();
         self.starred = false;
         self.loader.reset();
+        self.wall.clear();
         self.play = false;
         self.select_mode = false;
         self.album += 1;
@@ -221,6 +234,7 @@ impl Gallery {
         });
     }
     fn filter(&mut self) {
+        self.wall.clear();
         let q = self.search.trim().to_lowercase();
         let items = &self.items;
         self.order = (0..items.len())

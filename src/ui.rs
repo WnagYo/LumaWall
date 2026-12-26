@@ -142,28 +142,6 @@ fn logo(ui: &mut Ui) {
     ui.label(RichText::new("映廊").size(22.).strong());
     ui.label(RichText::new("LumaWall").size(17.).color(ACCENT).strong());
 }
-fn layout(sizes: impl Iterator<Item = (u32, u32)>, width: f32, size: f32) -> (Vec<Rect>, f32) {
-    let gap = 9.;
-    let cols = ((width + gap) / (size + gap)).round().max(1.) as usize;
-    let w = (width - gap * (cols - 1) as f32) / cols as f32;
-    let mut heights = vec![0f32; cols];
-    let rects = sizes
-        .map(|(x, y)| {
-            let i = (0..cols)
-                .min_by(|&a, &b| heights[a].total_cmp(&heights[b]))
-                .unwrap();
-            let h = if x == 0 || y == 0 {
-                w
-            } else {
-                w * y as f32 / x as f32
-            };
-            let r = Rect::from_min_size(pos2(i as f32 * (w + gap), heights[i]), vec2(w, h));
-            heights[i] += h + gap;
-            r
-        })
-        .collect();
-    (rects, heights.into_iter().fold(0., f32::max))
-}
 fn shade(p: &Painter, r: Rect) {
     let mut mesh = Mesh::default();
     let bottom = r.bottom() - 7.;
@@ -308,8 +286,10 @@ impl Gallery {
                 }
                 if !narrow {
                     ui.separator();
-                    ui.add(Slider::new(&mut self.opts.size, 158.0..=360.).show_value(false))
-                        .on_hover_text("调整照片大小");
+                    ui.add(
+                        Slider::new(&mut self.opts.size, wall::MIN..=wall::MAX).show_value(false),
+                    )
+                    .on_hover_text("调整照片大小（Ctrl + 滚轮）");
                     ui.label(RichText::new("大小").color(MUTED));
                 } else if ui
                     .add(
@@ -348,15 +328,42 @@ impl Gallery {
                 .auto_shrink([false, false])
                 .max_height(height)
                 .show_viewport(ui, |ui, viewport| {
-                    let (rects, h) = layout(
-                        self.order
-                            .iter()
-                            .map(|&i| (self.items[i].w, self.items[i].h)),
-                        ui.available_width() - 6.,
-                        self.opts.size,
-                    );
-                    ui.set_min_height(h);
+                    let width = ui.available_width() - 6.;
+                    let sizes = self
+                        .order
+                        .iter()
+                        .map(|&i| (self.items[i].w, self.items[i].h));
+                    self.wall.arrange(sizes.clone(), width, self.opts.size);
                     let offset = ui.min_rect().min.to_vec2();
+                    if let Some(mouse) = ui.input(|i| i.pointer.hover_pos()).filter(|p| {
+                        ui.is_enabled()
+                            && ui.clip_rect().contains(*p)
+                            && !ui.memory(|m| m.any_popup_open())
+                    }) {
+                        let steps = ui.input(|i| self.wheel.steps(&i.events, i.time, true));
+                        if steps != 0 {
+                            let at = mouse - offset;
+                            let old = self
+                                .wall
+                                .rects
+                                .iter()
+                                .enumerate()
+                                .find(|(_, r)| r.contains(at))
+                                .map(|(i, r)| (i, (at.y - r.top()) / r.height()));
+                            self.opts.size = self.wall.resize(steps);
+                            self.wall.arrange(sizes, width, self.opts.size);
+                            if let Some((i, f)) = old {
+                                let new = self.wall.rects[i];
+                                ui.scroll_with_delta_animation(
+                                    vec2(0., at.y - new.top() - new.height() * f),
+                                    style::ScrollAnimation::none(),
+                                );
+                            }
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                    let rects = &self.wall.rects;
+                    ui.set_min_height(self.wall.height);
                     let mut open = None;
                     let mut star = None;
                     for (idx, rect) in rects.iter().enumerate() {
@@ -544,7 +551,7 @@ impl Gallery {
                     if self.select_mode {
                         "Shift 连选    Ctrl + A 全选    Esc 取消"
                     } else {
-                        "单击看图    右键编辑    拖入文件夹切换相册"
+                        "单击看图    右键编辑    Ctrl + 滚轮缩放照片墙"
                     },
                 );
             }
@@ -612,8 +619,20 @@ impl Gallery {
         }
         let fit = (r.width() / size.x).min(r.height() / size.y);
         let zoom = if self.zoom == 0. { fit } else { self.zoom };
+        let mut turn = 0;
         if response.hovered() {
-            let delta = ui.input(|i| i.smooth_scroll_delta.y);
+            let navigate = self.opts.wheel == wheel::Action::Navigate;
+            if navigate {
+                turn = ui.input(|i| self.wheel.steps(&i.events, i.time, false));
+            }
+            let delta = ui.input(|i| {
+                i.zoom_delta().ln() * 200.
+                    + if navigate {
+                        0.
+                    } else {
+                        i.smooth_scroll_delta.y
+                    }
+            });
             if delta != 0. {
                 self.zoom =
                     (zoom * (delta * 0.005).exp()).clamp(fit.min(1.) * 0.1, fit.max(1.) * 24.);
@@ -727,6 +746,10 @@ impl Gallery {
                 );
             });
         });
+        if turn != 0 {
+            self.step(-(turn as isize));
+            ui.ctx().request_repaint();
+        }
     }
     pub fn keys(&mut self, ctx: &Context) {
         if ctx.wants_keyboard_input() {
@@ -792,27 +815,6 @@ impl Gallery {
             if key(k) {
                 self.cmd = Some(c);
                 break;
-            }
-        }
-    }
-}
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn masonry() {
-        let (r, _) = layout(
-            [(90, 180), (400, 100), (100, 100), (700, 900)].into_iter(),
-            409.,
-            200.,
-        );
-        assert_eq!(r[0].height(), 400.);
-        assert_eq!(r[1].height(), 50.);
-        assert_eq!(r[2].top(), 59.);
-        assert_eq!(r[2].left(), 209.);
-        for i in 0..r.len() {
-            for j in 0..i {
-                assert!(!r[i].intersects(r[j]));
             }
         }
     }
