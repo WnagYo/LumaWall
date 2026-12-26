@@ -18,15 +18,19 @@
 
 下载源码后，可在浏览器中打开 `docs/preview.html`，用左右方向键对比三种外观、单图窗口和格式关联界面。
 
+## 设置预览
+
+[通用设置（浅色）](https://github.com/WnagYo/LumaWall/blob/main/docs/settings.png) · [通用设置（深色）](https://github.com/WnagYo/LumaWall/blob/main/docs/settings-dark.png) · [照片墙](https://github.com/WnagYo/LumaWall/blob/main/docs/wall-settings.png) · [看图与播放](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings.png) · [文件关联](https://github.com/WnagYo/LumaWall/blob/main/docs/formats.png)
+
 ## 快速上手
 
-- 在「设置 → 语言 / Language」选择跟随系统、简体中文或 English，即时生效并自动保存。跟随系统时，中文系统显示简体中文，其他系统显示英文。[英文界面预览](docs/english.png)
-- GIF、动态 WebP 和 APNG（.png 或 .apng）在单图和全屏中自动播放。底部「暂停动图 / 继续动图」控制当前动图，空格键控制相册幻灯片。照片墙使用静态缩略图。
+- 在「设置 → 通用设置 → 语言 / Language」选择跟随系统、简体中文或 English，即时生效并自动保存。跟随系统时，中文系统显示简体中文，其他系统显示英文。[英文界面预览](docs/english.png)
+- GIF、动态 WebP 和 APNG（.png 或 .apng）在单图和全屏中自动播放，可在「设置 → 看图与播放」关闭自动播放。底部「暂停动图 / 继续动图」控制当前动图，空格键控制相册幻灯片。照片墙使用静态缩略图。
 
 - Windows x64 可运行中文 MSI 安装向导或以 `-en.msi` 结尾的英文安装向导，两者都提供双语应用。安装包未签名。安装后从开始菜单启动「映廊 LumaWall」。仅为当前用户安装，在系统「已安装的应用」中卸载。便携版解压后运行 LumaWall.exe。macOS（Apple 芯片）和 Linux x64 解压后运行 `./lumawall`。macOS 也可打开 LumaWall.app，应用尚未公证。Linux 建议安装 Noto Sans CJK 和桌面文件选择门户。首次打开时展示 12 张示例插画。
-- Windows 安装完成后会弹出[图片格式关联](https://github.com/WnagYo/LumaWall/blob/main/docs/formats.png)。首次预选 10 种常用扩展名，可逐项取消、全选或清空。勾选「设为默认图片浏览器」后，在 Windows 设置中确认默认应用。取消勾选只撤回映廊的格式注册，已有的系统默认选择需在 Windows 中更改。稍后可从「设置 → 图片格式关联和默认应用」重新选择。
+- Windows 安装完成后会弹出[图片格式关联](https://github.com/WnagYo/LumaWall/blob/main/docs/formats.png)。首次预选 10 种常用扩展名，可逐项取消、全选或清空。勾选「设为默认图片浏览器」后，在 Windows 设置中确认默认应用。取消勾选只撤回映廊的格式注册，已有的系统默认选择需在 Windows 中更改。稍后可从「设置 → 文件关联」重新选择。
 - 单击「打开文件夹」或拖入图片和文件夹。可在设置中包含子目录。照片墙依据转正后的分辨率自动排版，横图占相邻两列，竖图和方图占一列，仅有一列时均按单列显示。保留完整宽高比。用 **Ctrl + 滚轮** 或底部滑块调整列宽，普通滚轮上下浏览。点击心形收藏，收藏视图限当前目录。
-- [单图窗口](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer.png)顶部的「滚轮」按钮可选缩放（初始值）或翻页，也可以在「设置 → 看图时滚轮」中修改。翻页模式下，向下滚动看下一张，向上滚动看上一张。**Ctrl + 滚轮** 始终缩放。双击文件打开时会加载同文件夹中的其他图片。
+- [单图窗口](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer.png)顶部的「滚轮」按钮可选缩放（初始值）或翻页，也可以在「设置 → 看图与播放 → 鼠标滚轮」中修改。翻页模式下，向下滚动看下一张，向上滚动看上一张。**Ctrl + 滚轮** 始终缩放。双击文件打开时会加载同文件夹中的其他图片。
 - 如果双击图片仍然打开旧的便携版，请检查窗口标题中的版本号。安装 1.2.0 或更新版本会将映廊自己的打开命令指向安装版。如果曾在 Windows 中直接指定过旧版 EXE，请在「打开方式」中重新选择安装版。
 - 照片墙读取 EXIF DateTimeOriginal 和 GPS。离线匹配约 50 公里内最近的 GeoNames 城市或城镇，超出范围显示坐标。附近地名是估计值。无 GPS 显示「地点未知」，无拍摄时间使用标有「修改」的文件时间。内置画廊中的地点与日期仅作示例。
 - 单击照片查看大图，拖动平移。左右键翻页，空格播放，F11 全屏，Esc 返回。点击百分比查看原始比例。超大图按显卡纹理上限和 8192 像素长边限制显示，导出从原图重新解码。单图上限为 1.2 亿像素。

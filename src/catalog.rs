@@ -44,13 +44,14 @@ const PLACES: [&str; 12] = [
     "南太平洋",
     "托斯卡纳",
 ];
+pub static ART: &[u8] = include_bytes!("Art.png");
 pub fn samples() -> Result<(), Box<dyn std::error::Error>> {
     let dir = examples();
     std::fs::create_dir_all(&dir)?;
     if dir.join(".ready").exists() {
         return Ok(());
     }
-    let sheet = image::load_from_memory(include_bytes!("Art.png"))?;
+    let sheet = image::load_from_memory(ART)?;
     let (w, h) = (sheet.width() / 4, sheet.height() / 3);
     for (i, place) in PLACES.iter().enumerate() {
         let path = dir.join(format!("{:02} {place}.png", i + 1));

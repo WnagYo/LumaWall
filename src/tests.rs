@@ -132,6 +132,7 @@ fn viewer_and_wall_wheel_routing() {
             .unwrap();
     }
     let ctx = Context::default();
+    ui::style(&ctx);
     let opts: Options = serde_json::from_str(r#"{"size":206}"#).unwrap();
     assert_eq!(opts.wheel, wheel::Action::Zoom);
     let mut app = Gallery::start(&ctx, opts, dir.0.clone());
@@ -207,6 +208,7 @@ fn direct_file_open_uses_saved_wheel_and_finds_neighbors() {
         DynamicImage::new_rgb8(140, 80).save(path).unwrap();
     }
     let ctx = Context::default();
+    ui::style(&ctx);
     let opts: Options = serde_json::from_str(r#"{"wheel":"Navigate"}"#).unwrap();
     let mut app = Gallery::start(&ctx, opts, dir.0.join("图片 2.jpg"));
     let deadline = Instant::now() + Duration::from_secs(10);
@@ -380,6 +382,7 @@ fn viewer_plays_pauses_and_releases_gif() {
     let path = dir.0.join("测试.gif");
     animation_fixture(&path, "gif");
     let ctx = Context::default();
+    ui::style(&ctx);
     let mut app = Gallery::start(&ctx, Options::default(), path);
     let deadline = Instant::now() + Duration::from_secs(5);
     let draw = |app: &mut Gallery| {
@@ -407,4 +410,74 @@ fn viewer_plays_pauses_and_releases_gif() {
     assert!(!player.paused());
     app.action(&ctx, Cmd::Wall).unwrap();
     assert!(app.player.is_none());
+}
+#[test]
+fn settings_at_minimum_window_size() {
+    use settings::Page;
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let folder = Directory::new();
+    let mut app = Gallery::start(&ctx, Options::default(), folder.0.clone());
+    app.dialog = Some(Cmd::Settings);
+    let frame = |app: &mut Gallery, events| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(760., 510.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.dialogs(ctx),
+        );
+    };
+    for _ in 0..3 {
+        frame(&mut app, vec![]);
+    }
+    let click = |app: &mut Gallery, x, y| {
+        let pos = pos2(x, y);
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Modifiers::default(),
+                    },
+                ],
+            );
+        }
+    };
+    click(&mut app, 448., 170.);
+    assert_eq!(app.opts.theme, Theme::Dark);
+    click(&mut app, 670., 296.);
+    assert_eq!(app.opts.language, Language::English);
+    click(&mut app, 80., 200.);
+    assert_eq!(app.page, Page::Viewer);
+    click(&mut app, 665., 125.);
+    assert_eq!(app.opts.wheel, wheel::Action::Navigate);
+    click(&mut app, 696., 367.);
+    assert!(!app.opts.autoplay);
+    click(&mut app, 100., 158.);
+    assert_eq!(app.page, Page::Wall);
+    click(&mut app, 696., 286.);
+    assert!(app.opts.recursive);
+    #[cfg(windows)]
+    {
+        click(&mut app, 70., 243.);
+        assert_eq!(app.page, Page::Types);
+        click(&mut app, 245., 202.);
+        assert!(app.formats.extensions.contains("png"));
+    }
+}
+
+#[test]
+fn old_preferences_keep_autoplay_on() {
+    let old: Preferences =
+        serde_json::from_str(r#"{"theme":"Dark","wheel":"Navigate","language":"English"}"#)
+            .unwrap();
+    assert!(old.autoplay);
+    assert_eq!(old.language, Language::English);
+    assert_eq!(old.wheel, wheel::Action::Navigate);
 }

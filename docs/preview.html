@@ -12,7 +12,7 @@ header{justify-content:space-between;margin-bottom:14px}
 h1{font-size:21px;letter-spacing:-.02em;margin:0 0 4px}
 p{margin:0;color:#5d6469}
 nav{gap:3px;background:#e2e5e7;border-radius:12px;padding:4px}
-button{border:none;color:inherit;font:inherit;background:transparent;padding:6px 16px;border-radius:9px;cursor:pointer}
+button{border:none;color:inherit;font:inherit;background:transparent;padding:6px 12px;border-radius:9px;cursor:pointer}
 button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #0002}
 img{width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 6px 28px #1112;outline:1px solid #1111}
 footer{margin-top:16px;font-size:13px;color:#64676c}
@@ -22,15 +22,15 @@ footer{margin-top:16px;font-size:13px;color:#64676c}
 <header>
 <div><h1>映廊 · 界面预览</h1><p id="caption" aria-live="polite"></p></div>
 <nav aria-label="切换预览">
-<button data-id="paper">留白</button><button data-id="dark">暗房</button><button data-id="edge">无界</button><button data-id="viewer">看图</button><button data-id="formats">格式关联</button><button data-id="english">English</button>
+<button data-id="settings-dark">通用设置</button><button data-id="settings">浅色设置</button><button data-id="viewer-settings">看图与播放</button><button data-id="wall-settings">照片墙设置</button><button data-id="paper">留白</button><button data-id="dark">暗房</button><button data-id="edge">无界</button><button data-id="viewer">看图</button><button data-id="formats">格式关联</button><button data-id="english">English</button>
 </nav>
 </header>
-<img id="shot" width="1180" height="734" src="paper.png" alt="映廊界面">
+<img id="shot" width="1180" height="734" src="settings-dark.png" alt="映廊界面">
 <footer>用左右方向键对比预览。打开映廊后，点击右上角的太阳图标切换界面。</footer>
 </main>
 <script>
 const items=Array.from(document.querySelectorAll('button'));
-const labels=['浅色画布，地点和时间排在照片下方。','深色画布，地点和时间叠在照片底部。','窄间距，鼠标移到照片上才显示信息。','顶部工具栏可选择滚轮翻页或缩放。','常用格式默认勾选，可单独取消或清空。','Switch languages in Settings → Language.'];
+const labels=['选择外观主题、语言与启动方式。','浅色模式下的通用设置。','滚轮操作、循环浏览、放映间隔与动图播放。','调整列宽、照片信息和子文件夹。','浅色画布，地点和时间排在照片下方。','深色画布，地点和时间叠在照片底部。','窄间距，鼠标移到照片上才显示信息。','顶部工具栏可选择滚轮翻页或缩放。','常用格式默认勾选，可单独取消或清空。','Switch languages in Settings → General → Language.'];
 let active=0;
 function show(i){
  active=(i+items.length)%items.length;

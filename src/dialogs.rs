@@ -3,11 +3,12 @@ use photo::OUTPUT;
 impl Gallery {
     pub fn dialogs(&mut self, ctx: &Context) {
         let Some(c) = self.dialog else { return };
+        if matches!(c, Cmd::Settings | Cmd::Default) {
+            self.settings(ctx);
+            return;
+        }
         let title = match c {
             Cmd::Info => tr("图片信息", "Photo information"),
-            Cmd::Settings => tr("设置", "Settings"),
-            #[cfg(windows)]
-            Cmd::Default => tr("图片格式关联", "File associations"),
             Cmd::Help => tr("关于映廊与快捷键", "About LumaWall and shortcuts"),
             Cmd::Delete => tr("移到回收站", "Move to trash"),
             Cmd::Batch(op) | Cmd::Edit(op) => op.label(),
@@ -17,97 +18,69 @@ impl Gallery {
         let mut finish = false;
         let mut submit = false;
         let mut refresh = false;
-        let mut settings_cmd = None;
+
         let muted = self.opts.theme.muted();
         let id = self.current.or(self.anchor);
-        Window::new(title).id(Id::new("dialog")).open(&mut open).collapsible(false).resizable(false)
-        .frame(Frame::window(&ctx.style()).inner_margin(18).corner_radius(14))
-        .anchor(Align2::CENTER_CENTER,Vec2::ZERO).show(ctx,|ui|{
-            ui.set_width(430.);
-            ScrollArea::vertical().max_height(ctx.screen_rect().height()-160.).show(ui,|ui|{
-                ui.set_max_width(430.);
-                if matches!(c,Cmd::Settings) || cfg!(windows) && c==Cmd::Default {
-                    ui.horizontal(|ui|{
-                        ui.label("语言 / Language");
-                        ui.selectable_value(&mut self.opts.language,Language::System,tr("跟随系统","System"));
-                        ui.selectable_value(&mut self.opts.language,Language::Chinese,"简体中文");
-                        ui.selectable_value(&mut self.opts.language,Language::English,"English");
-                    });
-                    ui.separator();
-                }
+        let frame = Frame::window(&ctx.style())
+            .inner_margin(Margin::symmetric(26, 20))
+            .corner_radius(16)
+            .stroke(Stroke::NONE);
+        let modal=Modal::new(Id::new("tools")).frame(frame).show(ctx,|ui|{
+            ui.set_width(458.);
+            ui.spacing_mut().item_spacing.y=11.;
+            ui.horizontal(|ui|{
+                ui.label(RichText::new(title).font(ui::title_font(20.)));
+                ui.with_layout(Layout::right_to_left(Align::Center),|ui|{
+                    if controls::icon(ui,controls::Icon::Close,tr("关闭","Close"),false).clicked(){open=false;}
+                });
+            });
+            ui.separator();
+            ScrollArea::vertical().id_salt(format!("{c:?}")).max_height((ctx.screen_rect().height()-198.).max(100.)).show(ui,|ui|{
+                ui.set_width(456.);
                 match c{
-                    #[cfg(windows)]
-                    Cmd::Default=>{
-                        ui.add_space(6.);
-                        ui.heading(tr("用映廊打开哪些图片？", "Which images should LumaWall open?"));
-                        ui.add_space(3.);
-                        ui.label(tr("勾选后，可在 Windows 的“打开方式”中选择映廊。", "Add LumaWall to “Open with” for these file types."));
-                        ui.horizontal(|ui|{
-                            ui.colored_label(muted,fmt_tr!("已选 {} 种", "{} selected",self.formats.extensions.len()));
-                            if ui.link(tr("全选", "Select all")).clicked(){self.formats.extensions=catalog::FORMATS.iter().map(|s|s.to_string()).collect();}
-                            if ui.link(tr("清空", "Clear all")).clicked(){self.formats.extensions.clear();}
-                        });
-                        let mut formats=|ui:&mut Ui,exts:&[&str]|{
-                            Grid::new(ui.id().with("types")).num_columns(4).min_col_width(92.).spacing(vec2(8.,12.)).show(ui,|ui|{
-                                for (i,&e) in exts.iter().enumerate(){
-                                    let mut on=self.formats.extensions.contains(e);
-                                    if ui.checkbox(&mut on,e.to_uppercase()).changed(){
-                                        if on{self.formats.extensions.insert(e.to_string());}
-                                        else{self.formats.extensions.remove(e);}
-                                    }
-                                    if i%4==3 {ui.end_row();}
-                                }
-                            });
-                        };
-                        ui.add_space(6.);
-                        formats(ui,&["jpg","jpeg","png","webp","gif","bmp","tif","tiff","ico","jfif"]);
-                        ui.collapsing(tr("更多格式", "More file types"),|ui|formats(ui,&["pnm","ppm","qoi","tga","apng","pbm","pgm","pam"]));
-                        ui.separator();
-                        let any=!self.formats.extensions.is_empty();
-                        if !any{self.formats.defaults=false;}
-                        ui.add_enabled(any,Checkbox::new(&mut self.formats.defaults,tr("设为默认图片浏览器", "Set as default photo viewer")));
-                        ui.label(RichText::new(tr("将在 Windows 设置中确认默认应用。取消勾选不会替换现有默认应用。", "Confirm defaults in Windows Settings. Unchecking a type leaves its current default unchanged.")).color(muted).size(13.));
-                        ui.add_space(6.);
-                    }
                     Cmd::Info=>if let Some(i)=id{
                         let item=&self.items[i];
-                        ui.label(RichText::new(item.display_name()).size(18.).strong());
-                        ui.label(fmt_tr!("{} × {} 像素     {:.2} MB", "{} × {} pixels     {:.2} MB",item.w,item.h,item.bytes as f64/1_048_576.));
-                        ui.label(fmt_tr!("{}时间    {}", "{}    {}",item.origin(),item.timestamp()));
-                        ui.label(fmt_tr!("地点    {}", "Location    {}",item.location()));
-                        if let Some((a,b))=item.coords{ui.label(fmt_tr!("GPS    {a:.6}, {b:.6}  ·  城市为附近地名", "GPS    {a:.6}, {b:.6}  ·  Approximate city"));}
-                        if !item.camera.is_empty(){ui.label(fmt_tr!("设备    {}", "Camera    {}",item.camera));}
-                        ui.label(item.path.display().to_string());
-                        if ui.button(tr("打开所在位置", "Show in folder")).clicked(){self.cmd=Some(Cmd::Reveal);}
-                    },
-                    Cmd::Settings=>{
-                        ui.horizontal(|ui|{
-                            ui.label(tr("界面", "Appearance"));
-                            for t in Theme::ALL{ui.selectable_value(&mut self.opts.theme,t,t.label());}
+                        ui.label(RichText::new(item.display_name()).font(ui::title_font(15.)));
+                        Grid::new("photo-details").num_columns(2).spacing(vec2(24.,13.)).min_col_width(94.).show(ui,|ui|{
+                            let mut row=|label:&str,value:String|{
+                                ui.label(RichText::new(label).size(13.).color(muted));
+                                ui.add(Label::new(value).wrap());
+                                ui.end_row();
+                            };
+                            row(tr("分辨率","Dimensions"),format!("{} × {} px",item.w,item.h));
+                            row(tr("文件大小","File size"),format!("{:.2} MB",item.bytes as f64/1_048_576.));
+                            row(item.origin(),item.timestamp().into());
+                            row(tr("拍摄地点","Location"),item.location().into());
+                            if let Some((a,b))=item.coords{row("GPS",format!("{a:.6}, {b:.6}"));}
+                            if !item.camera.is_empty(){row(tr("设备","Camera"),item.camera.clone());}
                         });
-                        #[cfg(windows)]
-                        if ui.button(tr("图片格式关联和默认应用…", "File associations and default apps…")).clicked(){settings_cmd=Some(Cmd::Default);finish=true;}
-                        ui.checkbox(&mut self.opts.meta,tr("在照片墙显示地点和时间", "Show locations and dates in the gallery"));
-                        ui.checkbox(&mut self.opts.remember,tr("下次启动时打开上次的文件夹", "Reopen the last folder on startup"));
-                        ui.checkbox(&mut self.opts.recursive,tr("包含子文件夹（重新扫描后生效）", "Include subfolders after rescanning"));
-                        ui.checkbox(&mut self.opts.cycle,tr("循环浏览", "Wrap around at the last photo"));
-                        ui.horizontal_wrapped(|ui|{
-                            ui.label(tr("看图时滚轮", "Mouse wheel"));
-                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Zoom,tr("缩放图片", "Zoom"));
-                            ui.radio_value(&mut self.opts.wheel,wheel::Action::Navigate,tr("切换上 / 下一张", "Previous / next"));
-                        });
-                        ui.label(RichText::new(tr("Ctrl + 滚轮始终缩放当前图片或照片墙", "Ctrl + wheel always zooms the photo or gallery")).size(13.).color(muted));
-                        ui.add(Slider::new(&mut self.opts.delay,1..=60).text(tr("幻灯片间隔（秒）", "Slideshow interval (s)")));
-                        ui.add(Slider::new(&mut self.opts.size,wall::MIN..=wall::MAX).text(tr("墙面列宽", "Column width")));
-                        ui.label(tr("只在本机读取 EXIF。没有拍摄时间时使用修改时间。", "EXIF stays on this device. Missing capture dates fall back to the modification time."));
-                        if ui.button(tr("保存并重新扫描", "Save and rescan")).clicked(){refresh=true;finish=true;}
-                    }
-                    Cmd::Help=>{
-                        ui.heading(format!("{}    {}",tr("映廊  LumaWall","LumaWall"),env!("CARGO_PKG_VERSION")));
-                        ui.label(tr("单击照片进入大图，右键打开图片工具。用 Ctrl + 滚轮调整照片墙大小。动图在单图模式自动播放。", "Click to view a photo. Right-click for tools. Ctrl + wheel resizes the gallery. Animations play automatically in the viewer."));
-                        ui.label(tr("← / →   切换照片     滚轮缩放或翻页     拖动平移\n双击 / F11   全屏     空格   幻灯片     Esc   返回\nCtrl + 单击   多选     Shift   连选     Ctrl + A   全选\nI   图片信息     T   置顶     F5   重新扫描\nCtrl + S   另存为     Ctrl + E   修改尺寸\nCtrl + Alt + P   裁剪     Ctrl + P   高级打印", "← / →   Browse     Wheel   Zoom or browse     Drag   Pan\nDouble-click / F11   Full screen     Space   Slideshow\nEsc   Back     I   Info     T   Always on top     F5   Rescan\nCtrl + click   Select     Shift   Range     Ctrl + A   Select all\nCtrl + S   Save as     Ctrl + E   Resize\nCtrl + Alt + P   Crop     Ctrl + P   Advanced print"));
                         ui.separator();
-                        ui.label(tr("地点取自 GPS 附近的城市，示例画廊使用演示地点和时间。", "Locations are nearby cities estimated from GPS. Sample locations and dates are illustrative."));
+                        ui.add(Label::new(RichText::new(item.path.display().to_string()).size(12.).color(muted)).wrap());
+                        if ui.link(tr("打开所在位置", "Show in folder")).clicked(){self.cmd=Some(Cmd::Reveal);}
+                    },
+                    Cmd::Help=>{
+                        ui.label(RichText::new(format!("{}    {}",tr("映廊  LumaWall","LumaWall"),env!("CARGO_PKG_VERSION"))).font(ui::title_font(15.)));
+                        ui.label(tr("单击照片看大图，右键打开图片工具。动图支持暂停和继续。","Click to view a photo. Right-click for tools. Pause or resume animations in the viewer."));
+                        Grid::new("keys").num_columns(2).min_col_width(158.).spacing(vec2(20.,9.)).show(ui,|ui|{
+                            for (key,label) in [
+                                ("← / →",tr("上一张 / 下一张","Previous / next")),
+                                ("F11",tr("全屏","Full screen")),
+                                (tr("空格","Space"),tr("幻灯片","Slideshow")),
+                                ("Esc",tr("返回","Back")),
+                                ("I",tr("图片信息","Photo information")),
+                                ("T",tr("窗口置顶","Always on top")),
+                                ("F5",tr("重新扫描","Rescan")),
+                                (tr("Ctrl + 滚轮","Ctrl + wheel"),tr("缩放图片或照片墙","Zoom photo or gallery")),
+                                (tr("Ctrl / Shift + 单击","Ctrl / Shift + click"),tr("多选 / 连选","Select / select range")),
+                                ("Ctrl + A",tr("全选","Select all")),
+                                ("Ctrl + S",tr("另存为","Save as")),
+                                ("Ctrl + E",tr("修改尺寸","Resize")),
+                                ("Ctrl + Alt + P",tr("裁剪","Crop")),
+                                ("Ctrl + P",tr("高级打印","Advanced print")),
+                            ]{ui.label(RichText::new(key).color(muted).size(13.));ui.label(label);ui.end_row();}
+                        });
+                        ui.separator();
+                        ui.label(RichText::new(tr("地点为附近城市，示例照片使用演示信息。","Locations are estimates. Sample metadata is illustrative.")).size(12.).color(muted));
                         ui.hyperlink_to(tr("城市数据 © GeoNames · CC BY 4.0", "City data © GeoNames · CC BY 4.0"),"https://www.geonames.org/");
                         ui.hyperlink_to(tr("GitHub · MIT 开源", "GitHub · MIT license"),"https://github.com/WnagYo/LumaWall");
                     }
@@ -123,7 +96,7 @@ impl Gallery {
                     Cmd::Edit(_)|Cmd::Batch(_)=>{
                         if let Some(edit)=&mut self.edit{
                             if edit.batch{ui.colored_label(self.opts.theme.accent(),fmt_tr!("已选 {} 张  ·  导出副本，跳过重名文件", "{} selected  ·  Save copies and skip existing files",edit.files.len()));}
-                            else{ui.label(name(&edit.files[0]));}
+                            else{ui.label(RichText::new(name(&edit.files[0])).size(13.).color(muted));}
                             let item=id.and_then(|i|self.items.get(i));
                             controls(ui,edit,item);
                             if !edit.batch&&matches!(edit.op,Op::Adjust|Op::Crop|Op::Print|Op::Resize|Op::Save){
@@ -133,7 +106,7 @@ impl Gallery {
                             }
                             if !matches!(edit.op,Op::Print|Op::Rename){
                                 ui.horizontal(|ui|{
-                                    ui.label(tr("导出格式", "Format"));
+                                    field_label(ui,tr("导出格式","Format"));
                                     ComboBox::from_id_salt("fmt").selected_text(OUTPUT[edit.format].to_uppercase()).show_ui(ui,|ui|{
                                         for (i,ext) in OUTPUT.iter().enumerate(){ui.selectable_value(&mut edit.format,i,ext.to_uppercase());}
                                     });
@@ -147,18 +120,7 @@ impl Gallery {
                 }
             });
                 ui.separator();
-                ui.horizontal(|ui|{
-                    #[cfg(windows)]
-                    if c==Cmd::Default{
-                        if ui::primary(ui,if self.formats.defaults{tr("保存并打开默认应用", "Save and open Default apps")}else{tr("保存关联", "Save file types")}).clicked(){
-                            match self.formats.apply(){
-                                Ok(())=>{self.notify(tr("已保存图片格式关联", "File associations saved"));finish=true;}
-                                Err(e)=>self.notify(e.to_string())
-                            }
-                        }
-                        if ui.button(tr("暂不设置", "Not now")).clicked(){finish=true;}
-                        return;
-                    }
+                ui.allocate_ui_with_layout(vec2(ui.available_width(),34.),Layout::right_to_left(Align::Center),|ui|{
                     if let Some(ed)=&self.edit{
                         let label=if ed.batch{tr("选择输出目录并开始", "Choose output folder and start")}else{match ed.op{Op::Rename=>tr("确认重命名", "Rename"),Op::Print=>if cfg!(windows){tr("打开打印对话框", "Open print dialog")}else{tr("发送至默认打印机", "Send to default printer")},_=>tr("另存为…", "Save as…")}};
                         if ui::primary(ui,label).clicked(){submit=true;}
@@ -175,14 +137,7 @@ impl Gallery {
                 }
             }
         }
-        if finish || !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
-            #[cfg(windows)]
-            if c == Cmd::Default {
-                associations::skip();
-            }
-            if settings_cmd.is_some() {
-                self.cmd = settings_cmd;
-            }
+        if finish || !open || modal.should_close() {
             self.opts.save();
             self.dialog = None;
             self.edit = None;
@@ -284,6 +239,46 @@ impl Gallery {
     }
 }
 
+fn field_label(ui: &mut Ui, label: &str) {
+    let (r, _) = ui.allocate_exact_size(vec2(104., 30.), Sense::hover());
+    ui.painter().text(
+        r.left_center(),
+        Align2::LEFT_CENTER,
+        label,
+        FontId::proportional(13.5),
+        ui.visuals().text_color(),
+    );
+}
+fn adjustment<T: emath::Numeric>(
+    ui: &mut Ui,
+    label: &str,
+    val: &mut T,
+    range: std::ops::RangeInclusive<T>,
+    digits: usize,
+) {
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), 30.),
+        Layout::left_to_right(Align::Center),
+        |ui| {
+            field_label(ui, label);
+            ui.spacing_mut().slider_width = ui.available_width() - 76.;
+            ui.visuals_mut().selection.bg_fill = ui.visuals().selection.stroke.color;
+            ui.add(
+                Slider::new(val, range.clone())
+                    .show_value(false)
+                    .trailing_fill(true)
+                    .fixed_decimals(digits),
+            );
+            ui.add_sized(
+                [66., 30.],
+                DragValue::new(val)
+                    .range(range)
+                    .speed(if digits == 0 { 1. } else { 0.01 })
+                    .fixed_decimals(digits),
+            );
+        },
+    );
+}
 fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
     match ed.op {
         Op::Crop | Op::Resize => {
@@ -340,9 +335,15 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
             });
         }
         Op::Adjust => {
-            ui.add(Slider::new(&mut ed.bright, -120..=120).text(tr("亮度", "Brightness")));
-            ui.add(Slider::new(&mut ed.contrast, -1.0..=1.0).text(tr("对比度", "Contrast")));
-            ui.add(Slider::new(&mut ed.sat, 0.0..=2.0).text(tr("饱和度", "Saturation")));
+            adjustment(ui, tr("亮度", "Brightness"), &mut ed.bright, -120..=120, 0);
+            adjustment(
+                ui,
+                tr("对比度", "Contrast"),
+                &mut ed.contrast,
+                -1.0..=1.0,
+                2,
+            );
+            adjustment(ui, tr("饱和度", "Saturation"), &mut ed.sat, 0.0..=2.0, 2);
         }
         Op::Rename => {
             ui.label(if ed.batch {
@@ -362,7 +363,13 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
             ));
         }
         Op::Print => {
-            ui.add(Slider::new(&mut ed.scale, 0.1..=1.0).text(tr("可打印区域占比", "Print scale")));
+            adjustment(
+                ui,
+                tr("打印比例", "Print scale"),
+                &mut ed.scale,
+                0.1..=1.,
+                2,
+            );
             let mut r = ed.angle == 1;
             ui.checkbox(&mut r, tr("旋转 90°", "Rotate 90°"));
             ed.angle = r as usize;
@@ -381,12 +388,21 @@ fn controls(ui: &mut Ui, ed: &mut Edit, item: Option<&Item>) {
             {
                 ed.mark = pick().pick_file();
             }
-            ui.add(
-                Slider::new(&mut ed.ratio, 0.01..=0.5)
-                    .text(tr("相对于短边的高度", "Relative height")),
+            adjustment(
+                ui,
+                tr("相对高度", "Relative height"),
+                &mut ed.ratio,
+                0.01..=0.5,
+                2,
             );
-            ui.add(Slider::new(&mut ed.opacity, 0.05..=1.0).text(tr("不透明度", "Opacity")));
-            ui.horizontal(|ui| {
+            adjustment(
+                ui,
+                tr("不透明度", "Opacity"),
+                &mut ed.opacity,
+                0.05..=1.0,
+                2,
+            );
+            ui.horizontal_wrapped(|ui| {
                 for (i, label) in [
                     tr("右下", "Bottom right"),
                     tr("居中", "Center"),
@@ -421,7 +437,7 @@ fn preview(
     if ed.angle % 2 == 1 {
         size = vec2(size.y, size.x)
     }
-    let (bounds, _) = ui.allocate_exact_size(vec2(415., 200.), Sense::hover());
+    let (bounds, _) = ui.allocate_exact_size(vec2(ui.available_width(), 200.), Sense::hover());
     let rect = Rect::from_center_size(
         bounds.center(),
         size * (400. / size.x).min(195. / size.y) * ed.scale,

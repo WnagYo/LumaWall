@@ -1,6 +1,9 @@
 use super::*;
 use Cmd::*;
 use controls::{Icon, appearance, icon, popup};
+pub fn title_font(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("Title".into()))
+}
 pub fn style(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
     if let Some(data) = &*photo::FONT {
@@ -11,10 +14,30 @@ pub fn style(ctx: &Context) {
             list.push("zh".into());
         }
     }
+    let mut titles = Vec::new();
+    if let Some(root) = std::env::var_os("WINDIR") {
+        for file in ["seguisb.ttf", "msyhbd.ttc"] {
+            if let Ok(bytes) = fs::read(PathBuf::from(&root).join("Fonts").join(file)) {
+                fonts
+                    .font_data
+                    .insert(file.into(), FontData::from_owned(bytes).into());
+                titles.push(file.to_owned());
+            }
+        }
+    } else if let Ok(bytes) = fs::read("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf") {
+        fonts
+            .font_data
+            .insert("bold".into(), FontData::from_owned(bytes).into());
+        titles.push("bold".to_owned());
+    }
+    titles.extend(fonts.families[&FontFamily::Proportional].iter().cloned());
+    fonts
+        .families
+        .insert(FontFamily::Name("Title".into()), titles);
     ctx.set_fonts(fonts);
     let mut s = (*ctx.style()).clone();
     s.visuals = Visuals::light();
-    s.spacing.button_padding = vec2(11., 7.);
+    s.spacing.button_padding = vec2(12., 7.);
     s.spacing.item_spacing = vec2(7., 7.);
     for w in [
         &mut s.visuals.widgets.inactive,
@@ -25,8 +48,9 @@ pub fn style(ctx: &Context) {
         w.bg_stroke = Stroke::NONE;
     }
     for ts in [TextStyle::Body, TextStyle::Button] {
-        s.text_styles.insert(ts, FontId::proportional(15.));
+        s.text_styles.insert(ts, FontId::proportional(13.5));
     }
+    s.text_styles.insert(TextStyle::Heading, title_font(18.));
     ctx.set_style(s);
     Theme::default().set(ctx);
 }
@@ -146,17 +170,20 @@ fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
 }
 fn logo(ui: &mut Ui) {
     let (r, _) = ui.allocate_exact_size(vec2(34., 34.), Sense::hover());
-    let center = r.center();
+    mark(ui.painter(), r.center(), 0.88);
+    ui.label(RichText::new(tr("映廊", "LumaWall")).font(title_font(17.)));
+}
+pub fn mark(p: &Painter, center: Pos2, scale: f32) {
     for i in 0..6 {
         let rotate = emath::Rot2::from_angle(std::f32::consts::TAU * i as f32 / 6.);
-        let pts = [vec2(-8., -14.), vec2(7., -14.), vec2(-2., -4.)].map(|v| center + rotate * v);
-        ui.painter().add(Shape::convex_polygon(
+        let pts =
+            [vec2(-8., -14.), vec2(7., -14.), vec2(-2., -4.)].map(|v| center + rotate * v * scale);
+        p.add(Shape::convex_polygon(
             pts.to_vec(),
             Color32::from_rgb(255, 95 + 17 * i, 66 + 9 * i),
             Stroke::NONE,
         ));
     }
-    ui.label(RichText::new(tr("映廊", "LumaWall")).size(20.).strong());
 }
 fn shade(p: &Painter, r: Rect) {
     let mut mesh = Mesh::default();
@@ -220,12 +247,8 @@ impl Gallery {
             } else {
                 title
             };
-            ui.label(
-                RichText::new(label)
-                    .size(if edge { 15. } else { 17. })
-                    .strong(),
-            )
-            .on_hover_text(self.opts.folder.display().to_string());
+            ui.label(RichText::new(label).font(title_font(if edge { 14. } else { 15. })))
+                .on_hover_text(self.opts.folder.display().to_string());
             ui.add_space(6.);
             ui.label(
                 RichText::new(if self.order.len() == 1 {
@@ -427,7 +450,7 @@ impl Gallery {
                             } else {
                                 r.bottom() - 10.
                             };
-                            let font = FontId::proportional(if paper { 15. } else { 17. });
+                            let font = title_font(if paper { 14. } else { 16. });
                             let mut place = it.location().to_owned();
                             let width = r.width() - if paper { 2. } else { 26. };
                             if p.layout_no_wrap(place.clone(), font.clone(), WHITE)
@@ -446,9 +469,9 @@ impl Gallery {
                             } else {
                                 format!("{}  {}", it.timestamp(), it.origin())
                             };
-                            for dx in [0., 0.35] {
+                            {
                                 p.text(
-                                    pos2(x + dx, y - 18.),
+                                    pos2(x, y - 18.),
                                     Align2::LEFT_BOTTOM,
                                     &place,
                                     font.clone(),
@@ -459,7 +482,7 @@ impl Gallery {
                                 pos2(x, y),
                                 Align2::LEFT_BOTTOM,
                                 info,
-                                FontId::proportional((width / 12.).clamp(9., 13.)),
+                                FontId::proportional((width / 12.).clamp(9., 12.)),
                                 if paper {
                                     muted
                                 } else {
@@ -699,7 +722,7 @@ impl Gallery {
             } else {
                 filename.clone()
             };
-            ui.label(RichText::new(caption).strong())
+            ui.label(RichText::new(caption).font(title_font(14.)))
                 .on_hover_text(filename);
             ui.add_space(8.);
             ui.label(
@@ -811,6 +834,9 @@ impl Gallery {
             .player
             .as_mut()
             .and_then(|p| p.tick(ui.ctx(), Instant::now()));
+        if let Some(player) = self.player.as_mut() {
+            player.apply_autoplay(self.opts.autoplay);
+        }
         let full = animated.map(Ok).or_else(|| self.loader.get(&it.path, true));
         let pending = full.is_none();
         // Keep the next two directions warm for sequential viewing.

@@ -108,6 +108,7 @@ pub struct Player {
     texture: Option<TextureHandle>,
     next: Instant,
     paused: Option<Instant>,
+    started: bool,
     pub error: Option<String>,
 }
 impl Player {
@@ -121,6 +122,7 @@ impl Player {
                 texture: None,
                 next: Instant::now(),
                 paused: None,
+                started: false,
                 error: Some(
                     crate::i18n::tr(
                         "动图超过 1600 万像素，显示静态预览",
@@ -156,8 +158,17 @@ impl Player {
             texture: None,
             next: Instant::now(),
             paused: None,
+            started: false,
             error: None,
         })
+    }
+    pub fn apply_autoplay(&mut self, autoplay: bool) {
+        if self.active() && !self.started {
+            self.started = true;
+            if !autoplay {
+                self.toggle(Instant::now());
+            }
+        }
     }
     pub fn active(&self) -> bool {
         self.texture.is_some() && self.rx.is_some()

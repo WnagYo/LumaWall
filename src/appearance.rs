@@ -115,15 +115,21 @@ impl Theme {
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Preferences {
+    #[serde(default = "autoplay_default")]
+    pub autoplay: bool,
     pub theme: Theme,
     pub wheel: wheel::Action,
     #[serde(default)]
     pub language: Language,
 }
+fn autoplay_default() -> bool {
+    true
+}
 impl Preferences {
     pub fn of(opts: &Options) -> Self {
         Self {
             theme: opts.theme,
+            autoplay: opts.autoplay,
             wheel: opts.wheel,
             language: opts.language,
         }
@@ -133,6 +139,7 @@ impl Preferences {
     }
     pub fn apply(self, opts: &mut Options) {
         opts.theme = self.theme;
+        opts.autoplay = self.autoplay;
         opts.wheel = self.wheel;
         opts.language = self.language;
     }
@@ -165,6 +172,15 @@ impl Gallery {
             self.last_check = Instant::now();
             if let Some(other) = Preferences::read(&home()).filter(|v| *v != view) {
                 other.apply(&mut self.opts);
+                if other.autoplay != self.last_view.autoplay {
+                    if let Some(p) = self
+                        .player
+                        .as_mut()
+                        .filter(|p| p.active() && p.paused() == other.autoplay)
+                    {
+                        p.toggle(Instant::now());
+                    }
+                }
                 if other.language != self.last_view.language {
                     other.language.activate(ctx);
                     self.filter();
@@ -188,6 +204,7 @@ mod tests {
         let mut opts = Options::default();
         let desired = Preferences {
             theme: Theme::Edge,
+            autoplay: false,
             wheel: wheel::Action::Navigate,
             language: Language::English,
         };

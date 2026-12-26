@@ -12,6 +12,7 @@ use appearance::{Preferences, Theme};
 mod dialogs;
 mod loader;
 mod photo;
+mod settings;
 mod system;
 mod ui;
 mod wall;
@@ -43,6 +44,7 @@ struct Options {
     recursive: bool,
     delay: u32,
     cycle: bool,
+    autoplay: bool,
     remember: bool,
     sort: usize,
 }
@@ -59,6 +61,7 @@ impl Default for Options {
             recursive: false,
             delay: 4,
             cycle: true,
+            autoplay: true,
             remember: true,
             sort: 0,
         }
@@ -103,6 +106,8 @@ struct Gallery {
     last_view: Preferences,
     last_check: Instant,
     searching: bool,
+    page: settings::Page,
+    sample_sheet: Option<TextureHandle>,
     #[cfg(windows)]
     formats: associations::Selection,
     items: Vec<Item>,
@@ -188,6 +193,8 @@ impl Gallery {
             last_view: Preferences::of(&opts),
             last_check: Instant::now(),
             searching: false,
+            page: settings::Page::General,
+            sample_sheet: None,
             #[cfg(windows)]
             formats: associations::Selection::default(),
             opts,
@@ -437,7 +444,15 @@ impl Gallery {
                     self.select_mode = false;
                 }
             }
-            Settings | Help => self.dialog = Some(c),
+            Settings => {
+                self.page = settings::Page::General;
+                #[cfg(windows)]
+                {
+                    self.formats = associations::Selection::read();
+                }
+                self.dialog = Some(c);
+            }
+            Help => self.dialog = Some(c),
             Prev => self.step(-1),
             Next => self.step(1),
             Play => {
@@ -454,6 +469,7 @@ impl Gallery {
             #[cfg(windows)]
             Default => {
                 self.formats = associations::Selection::read();
+                self.page = settings::Page::Types;
                 self.dialog = Some(Default);
             }
             Batch(op) => {
@@ -576,6 +592,7 @@ impl eframe::App for Gallery {
             .show(ctx, |ui| {
                 if self.dialog.is_some() {
                     ui.disable();
+                    ui.set_opacity(1.);
                 }
                 if self.current.is_some() {
                     self.viewer(ui)
