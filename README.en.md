@@ -6,6 +6,10 @@ LumaWall is a local photo viewer for Windows, macOS and Linux, built with Rust a
 
 ![LumaWall in English with sample illustrations and dates](docs/english.png)
 
+On wider windows, use the sidebar for favorites, batch tools, slideshows and settings. Click the sidebar icon to collapse it. LumaWall remembers this choice. Narrow windows and Edge mode hide the sidebar automatically. Select **Appearance** or click the sun icon to change themes.
+
+In the [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-dark.png), browse photos at the top center and zoom or rotate at the bottom center. Set wheel behavior at the bottom right. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
+
 ## Get started
 
 - **Windows x64** — Download the MSI ending in `-en.msi` for an English setup wizard, or the other MSI for Simplified Chinese. Both install the same bilingual app for the current user. The ZIP is portable. The Windows packages are unsigned.

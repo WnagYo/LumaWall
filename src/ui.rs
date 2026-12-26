@@ -1,6 +1,6 @@
 use super::*;
 use Cmd::*;
-use controls::{Icon, appearance, icon, popup};
+use controls::Icon;
 pub fn title_font(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("Title".into()))
 }
@@ -37,6 +37,7 @@ pub fn style(ctx: &Context) {
     ctx.set_fonts(fonts);
     let mut s = (*ctx.style()).clone();
     s.visuals = Visuals::light();
+    s.spacing.menu_margin = Margin::same(6);
     s.spacing.button_padding = vec2(12., 7.);
     s.spacing.item_spacing = vec2(7., 7.);
     for w in [
@@ -61,24 +62,106 @@ pub fn primary(ui: &mut Ui, text: &str) -> Response {
             .fill(ui.visuals().selection.stroke.color),
     )
 }
+fn menu_icon(cmd: Cmd) -> Icon {
+    match cmd {
+        Edit(op) | Batch(op) => match op {
+            Op::Save => Icon::Save,
+            Op::Convert => Icon::Convert,
+            Op::Adjust => Icon::Adjust,
+            Op::Crop => Icon::Crop,
+            Op::Resize => Icon::Resize,
+            Op::Rename => Icon::Rename,
+            Op::Watermark => Icon::Sticker,
+            Op::Text => Icon::Text,
+            Op::Auto => Icon::Rotate,
+            Op::Print => Icon::Print,
+        },
+        Default | Other => Icon::External,
+        Open | Demo => Icon::Image,
+        Folder | Reveal => Icon::Folder,
+        Wall => Icon::Grid,
+        Settings => Icon::Settings,
+        Info => Icon::Info,
+        Help => Icon::Help,
+        Delete => Icon::Trash,
+        Copy => Icon::Copy,
+        Top => Icon::Top,
+        Wallpaper => Icon::Monitor,
+        SystemPrint => Icon::Print,
+        _ => Icon::More,
+    }
+}
+
+fn rule(ui: &mut Ui) {
+    let (r, _) = ui.allocate_exact_size(vec2(252., 9.), Sense::hover());
+    ui.painter().hline(
+        r.shrink(8.).x_range(),
+        r.center().y,
+        ui.visuals().window_stroke,
+    );
+}
 fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, rows: &[(&str, &str, Cmd)]) {
-    ui.set_min_width(205.);
+    ui.spacing_mut().item_spacing.y = 0.;
+    ui.set_width(252.);
+    let h = ((ui.ctx().screen_rect().height() - 68.) / 16.)
+        .clamp(26., 32.)
+        .floor();
     for &(s, k, c) in rows {
         if s.is_empty() {
-            ui.separator();
+            rule(ui);
             continue;
         }
-        if ui
-            .add(Button::new(s).shortcut_text(k).min_size(vec2(205., 25.)))
-            .clicked()
-        {
+        let (r, res) = ui.allocate_exact_size(vec2(252., h), Sense::click());
+        let res = res.on_hover_cursor(CursorIcon::PointingHand);
+        res.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), s));
+        let v = ui.visuals();
+        let p = ui.painter();
+        let muted = if v.dark_mode {
+            Color32::from_gray(182)
+        } else {
+            Color32::from_gray(100)
+        };
+        let color = if c == Delete {
+            if v.dark_mode {
+                Color32::from_rgb(255, 142, 133)
+            } else {
+                Color32::from_rgb(182, 57, 46)
+            }
+        } else {
+            v.text_color()
+        };
+        if res.hovered() || res.has_focus() {
+            p.rect_filled(r, 7, v.selection.stroke.color.gamma_multiply(0.14));
+        }
+        let left = r.left_center();
+        controls::draw(
+            p,
+            Rect::from_center_size(left + vec2(20., 0.), Vec2::splat(17.)),
+            menu_icon(c),
+            if c == Delete { color } else { muted },
+        );
+        p.text(
+            left + vec2(40., 0.),
+            Align2::LEFT_CENTER,
+            s,
+            FontId::proportional(13.5),
+            color,
+        );
+        p.text(
+            r.right_center() - vec2(11., 0.),
+            Align2::RIGHT_CENTER,
+            k,
+            FontId::proportional(12.),
+            muted,
+        );
+        if res.clicked() {
             *cmd = Some(c);
             ui.close_menu();
             ui.memory_mut(|m| m.close_popup());
         }
     }
 }
-fn batch(ui: &mut Ui, cmd: &mut Option<Cmd>) {
+pub(super) fn batch(ui: &mut Ui, cmd: &mut Option<Cmd>) {
     menu(
         ui,
         cmd,
@@ -107,7 +190,7 @@ fn batch(ui: &mut Ui, cmd: &mut Option<Cmd>) {
         ],
     );
 }
-fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
+pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
     menu(
         ui,
         cmd,
@@ -129,9 +212,9 @@ fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
             (tr("格式关联与默认应用", "File associations"), "", Default),
         ],
     );
-    ui.separator();
+    rule(ui);
     batch(ui, cmd);
-    ui.separator();
+    rule(ui);
     menu(
         ui,
         cmd,
@@ -141,37 +224,35 @@ fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
         ],
     );
 }
-fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
+pub(super) fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
     menu(
         ui,
         cmd,
         &[
-            (tr("高级打印", "Advanced print"), "Ctrl+P", Edit(Op::Print)),
-            (tr("系统打印", "System print"), "", SystemPrint),
-            (tr("图片美化", "Adjust colors"), "", Edit(Op::Adjust)),
             (tr("复制", "Copy"), "Ctrl+C", Copy),
-            (tr("图片另存为…", "Save as…"), "Ctrl+S", Edit(Op::Save)),
-            (tr("删除", "Delete"), "Del", Delete),
+            (tr("另存为…", "Save as…"), "Ctrl+S", Edit(Op::Save)),
+            (tr("重命名…", "Rename…"), "F2", Edit(Op::Rename)),
+            ("", "", Close),
+            (tr("图片美化", "Adjust colors"), "", Edit(Op::Adjust)),
             (tr("裁剪…", "Crop…"), "Ctrl+Alt+P", Edit(Op::Crop)),
             (tr("格式转换…", "Convert…"), "", Edit(Op::Convert)),
             (tr("修改图片尺寸…", "Resize…"), "Ctrl+E", Edit(Op::Resize)),
-            (tr("重命名…", "Rename…"), "F2", Edit(Op::Rename)),
+            ("", "", Close),
+            (tr("高级打印", "Advanced print"), "Ctrl+P", Edit(Op::Print)),
+            (tr("系统打印", "System print"), "", SystemPrint),
             ("", "", Close),
             #[cfg(windows)]
             (tr("设为桌面背景", "Set as wallpaper"), "", Wallpaper),
             (tr("使用其他软件打开", "Open with…"), "", Other),
-            (tr("打开新的图片…", "Open another image…"), "Ctrl+O", Open),
+            (tr("打开图片…", "Open image…"), "Ctrl+O", Open),
             (tr("打开图片所在位置", "Show in folder"), "", Reveal),
             ("", "", Close),
             (tr("图片信息", "Photo information"), "I", Info),
             (tr("设置…", "Settings…"), "", Settings),
+            ("", "", Close),
+            (tr("删除", "Delete"), "Del", Delete),
         ],
     );
-}
-fn logo(ui: &mut Ui) {
-    let (r, _) = ui.allocate_exact_size(vec2(34., 34.), Sense::hover());
-    mark(ui.painter(), r.center(), 0.88);
-    ui.label(RichText::new(tr("映廊", "LumaWall")).font(title_font(17.)));
 }
 pub fn mark(p: &Painter, center: Pos2, scale: f32) {
     for i in 0..6 {
@@ -214,133 +295,13 @@ impl Gallery {
         let paper = theme == Theme::Paper;
         let muted = theme.muted();
         let accent = theme.accent();
-        let narrow = ui.available_width() < 940.;
         let caption = if paper && self.opts.meta { 47. } else { 0. };
         self.wall.configure(theme.gap(), caption);
-        ui.horizontal(|ui| {
-            ui.set_height(if edge { 38. } else { 46. });
-            ui.spacing_mut().item_spacing.x = 5.;
-            if !edge {
-                logo(ui);
-                ui.add_space(8.);
-                ui.separator();
-                ui.add_space(10.);
-            }
-            if edge {
-                ui.add_space(9.);
-            }
-            let title = if self.starred {
-                tr("我的收藏", "Favorites").to_owned()
-            } else if self.opts.folder == catalog::examples() {
-                tr("示例画廊", "Sample gallery").to_owned()
-            } else {
-                name(&self.opts.folder)
-            };
-            let title = if title.is_empty() {
-                tr("照片墙", "Gallery").to_string()
-            } else {
-                title
-            };
-            let max = if narrow || self.searching { 9 } else { 19 };
-            let label = if title.chars().count() > max {
-                title.chars().take(max).collect::<String>() + "…"
-            } else {
-                title
-            };
-            ui.label(RichText::new(label).font(title_font(if edge { 14. } else { 15. })))
-                .on_hover_text(self.opts.folder.display().to_string());
-            ui.add_space(6.);
-            ui.label(
-                RichText::new(if self.order.len() == 1 {
-                    tr("1 张", "1 photo").to_string()
-                } else {
-                    fmt_tr!("{} 张", "{} photos", self.order.len())
-                })
-                .size(14.)
-                .color(muted),
-            );
-            if self.loading.is_some() {
-                ui.spinner();
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let more_button = icon(ui, Icon::More, tr("更多操作", "More"), false);
-                popup(ui, &more_button, |ui| more(ui, &mut self.cmd, self.top));
-                appearance(ui, &mut self.opts.theme);
-                if icon(ui, Icon::Settings, tr("设置", "Settings"), false).clicked() {
-                    self.cmd = Some(Settings)
-                }
-                ui.add_space(4.);
-                if !edge && !narrow {
-                    if primary(ui, tr("＋  打开文件夹", "+  Open folder")).clicked() {
-                        self.cmd = Some(Folder)
-                    }
-                } else if icon(ui, Icon::Folder, tr("打开文件夹", "Open folder"), false).clicked()
-                {
-                    self.cmd = Some(Folder)
-                }
-                if icon(
-                    ui,
-                    Icon::Image,
-                    tr("打开图片  Ctrl+O", "Open image  Ctrl+O"),
-                    false,
-                )
-                .clicked()
-                {
-                    self.cmd = Some(Open)
-                }
-                ui.add_space(5.);
-                ui.separator();
-                if icon(
-                    ui,
-                    Icon::Heart,
-                    tr("查看本相册收藏", "Favorites in this folder"),
-                    self.starred,
-                )
-                .clicked()
-                {
-                    self.starred = !self.starred;
-                    self.filter();
-                    self.selected.clear();
-                    self.anchor = None;
-                }
-                let toggle = icon(
-                    ui,
-                    if self.searching {
-                        Icon::Close
-                    } else {
-                        Icon::Search
-                    },
-                    tr("搜索地点、日期或文件名", "Search by location, date or name"),
-                    self.searching,
-                );
-                if toggle.clicked() {
-                    self.searching = !self.searching;
-                    if !self.searching {
-                        self.search.clear();
-                        self.filter();
-                    }
-                }
-                if self.searching {
-                    let search = ui.add(
-                        TextEdit::singleline(&mut self.search)
-                            .desired_width(if narrow { 96. } else { 188. })
-                            .hint_text(tr("搜索照片", "Search photos")),
-                    );
-                    if toggle.clicked() {
-                        search.request_focus();
-                    }
-                    if search.changed() {
-                        self.filter();
-                        self.selected.clear();
-                        self.anchor = None;
-                    }
-                }
-            });
-        });
-        if paper {
-            ui.add_space(6.);
-        }
-        let height = (ui.available_height() - 44.).max(100.);
+        let area = self.gallery_chrome(ui);
+        let mut child = ui.new_child(UiBuilder::new().max_rect(area));
+        child.set_clip_rect(area);
+        let ui = &mut child;
+        let height = area.height();
         if self.order.is_empty() {
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), height),
@@ -451,38 +412,26 @@ impl Gallery {
                                 r.bottom() - 10.
                             };
                             let font = title_font(if paper { 14. } else { 16. });
-                            let mut place = it.location().to_owned();
                             let width = r.width() - if paper { 2. } else { 26. };
-                            if p.layout_no_wrap(place.clone(), font.clone(), WHITE)
-                                .size()
-                                .x
-                                > width
-                            {
-                                place = place
-                                    .chars()
-                                    .take(((width - 20.) / font.size) as usize)
-                                    .collect::<String>()
-                                    + "…";
-                            }
                             let info = if it.source == "拍摄" {
                                 it.timestamp().to_owned()
                             } else {
                                 format!("{}  {}", it.timestamp(), it.origin())
                             };
-                            {
-                                p.text(
-                                    pos2(x, y - 18.),
-                                    Align2::LEFT_BOTTOM,
-                                    &place,
-                                    font.clone(),
-                                    if paper { theme.fg() } else { WHITE },
-                                );
-                            }
-                            p.text(
-                                pos2(x, y),
-                                Align2::LEFT_BOTTOM,
-                                info,
-                                FontId::proportional((width / 12.).clamp(9., 12.)),
+                            chrome::single_line(
+                                &p,
+                                pos2(x, y - 29.),
+                                width,
+                                it.location(),
+                                font,
+                                if paper { theme.fg() } else { WHITE },
+                            );
+                            chrome::single_line(
+                                &p,
+                                pos2(x, y - 8.),
+                                width,
+                                &info,
+                                FontId::proportional((width / 12.).clamp(11., 12.)),
                                 if paper {
                                     muted
                                 } else {
@@ -491,42 +440,48 @@ impl Gallery {
                             );
                         }
                         if selected || ((self.select_mode || hover) && r.height() > 68.) {
-                            let text = if selected {
-                                "✓".into()
-                            } else {
-                                format!("{:02}", idx + 1)
-                            };
+                            let text = format!("{:02}", idx + 1);
                             let chip = Rect::from_min_size(
                                 r.min + vec2(9., 9.),
-                                vec2(15. + text.len() as f32 * 8., 23.),
+                                vec2(
+                                    if selected {
+                                        24.
+                                    } else {
+                                        15. + text.len() as f32 * 8.
+                                    },
+                                    24.,
+                                ),
                             );
                             p.rect_filled(
                                 chip,
-                                6,
+                                7,
                                 if selected {
                                     accent
                                 } else {
                                     Color32::from_black_alpha(140)
                                 },
                             );
-                            p.text(
-                                chip.center(),
-                                Align2::CENTER_CENTER,
-                                text,
-                                FontId::proportional(14.),
-                                if selected { theme.surface() } else { WHITE },
-                            );
+                            if selected {
+                                controls::draw(&p, chip.shrink(3.), Icon::Check, theme.surface());
+                            } else {
+                                p.text(
+                                    chip.center(),
+                                    Align2::CENTER_CENTER,
+                                    text,
+                                    FontId::proportional(13.),
+                                    WHITE,
+                                );
+                            }
                         }
                         let fav = self.opts.stars.contains(&it.path);
                         let heart =
                             Rect::from_min_size(r.right_top() + vec2(-40., 7.), vec2(33., 31.));
                         if fav || hover {
                             p.circle_filled(heart.center(), 15., Color32::from_black_alpha(130));
-                            p.text(
-                                heart.center(),
-                                Align2::CENTER_CENTER,
-                                if fav { "♥" } else { "♡" },
-                                FontId::proportional(20.),
+                            controls::draw(
+                                &p,
+                                Rect::from_center_size(heart.center(), Vec2::splat(18.)),
+                                Icon::Heart,
                                 if fav { Color32::LIGHT_RED } else { WHITE },
                             );
                         }
@@ -592,195 +547,19 @@ impl Gallery {
                     }
                 });
         }
-
-        ui.horizontal(|ui| {
-            ui.set_height(34.);
-            if edge {
-                ui.add_space(8.);
-            }
-            if self.job.is_some() {
-                ui.spinner();
-                ui.label(&self.progress);
-            } else {
-                if icon(
-                    ui,
-                    Icon::Select,
-                    if self.select_mode {
-                        tr("取消选择", "Clear selection")
-                    } else {
-                        tr("多选", "Select")
-                    },
-                    self.select_mode,
-                )
-                .clicked()
-                {
-                    self.select_mode = !self.select_mode;
-                    self.selected.clear();
-                }
-                if self.select_mode {
-                    ui.colored_label(
-                        accent,
-                        fmt_tr!("已选 {}", "{} selected", self.selected.len()),
-                    );
-                }
-                ui.menu_button(tr("批量处理", "Batch tools"), |ui| {
-                    batch(ui, &mut self.cmd)
-                });
-                if icon(ui, Icon::Play, tr("幻灯片", "Slideshow"), false).clicked() {
-                    self.cmd = Some(Play)
-                }
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if icon(
-                    ui,
-                    Icon::Plus,
-                    tr("放大照片墙", "Enlarge thumbnails"),
-                    false,
-                )
-                .clicked()
-                {
-                    self.opts.size = self.wall.resize(1);
-                }
-                ui.add(Slider::new(&mut self.opts.size, wall::MIN..=wall::MAX).show_value(false))
-                    .on_hover_text(tr("Ctrl + 滚轮", "Ctrl + wheel"));
-                if icon(
-                    ui,
-                    Icon::Minus,
-                    tr("缩小照片墙", "Shrink thumbnails"),
-                    false,
-                )
-                .clicked()
-                {
-                    self.opts.size = self.wall.resize(-1);
-                }
-                ui.separator();
-                let labels = [
-                    tr("文件名", "Filename"),
-                    tr("最新优先", "Newest first"),
-                    tr("最早优先", "Oldest first"),
-                    tr("地点", "Location"),
-                ];
-                let prev = self.opts.sort;
-                let sort = icon(ui, Icon::Sort, tr("排序", "Sort"), false);
-                popup(ui, &sort, |ui| {
-                    for (i, t) in labels.iter().enumerate() {
-                        if ui.selectable_value(&mut self.opts.sort, i, *t).clicked() {
-                            ui.memory_mut(|m| m.close_popup());
-                        }
-                    }
-                });
-                if prev != self.opts.sort {
-                    self.filter();
-                }
-                if !narrow {
-                    ui.label(RichText::new(labels[prev]).color(muted).size(14.));
-                }
-                if icon(
-                    ui,
-                    Icon::Info,
-                    if edge {
-                        tr("悬停显示地点与时间", "Show location and date on hover")
-                    } else {
-                        tr("显示地点与时间", "Show location and date")
-                    },
-                    self.opts.meta,
-                )
-                .clicked()
-                {
-                    self.opts.meta = !self.opts.meta;
-                }
-            });
-        });
     }
 
     pub fn viewer(&mut self, ui: &mut Ui) {
         let id = self.current.unwrap();
-        let it = &self.items[id];
         let pos = self.order.iter().position(|&v| v == id).unwrap_or(0);
-
         let theme = self.opts.theme;
-        let muted = theme.muted();
-        let narrow = ui.available_width() < 940.;
-        ui.horizontal(|ui| {
-            ui.set_height(37.);
-            ui.spacing_mut().item_spacing.x = 5.;
-            if icon(
-                ui,
-                Icon::Grid,
-                tr("返回照片墙  Esc", "Back to gallery  Esc"),
-                false,
-            )
-            .clicked()
-            {
-                self.cmd = Some(Wall)
-            }
-            ui.add_space(4.);
-            let filename = it.display_name();
-            let max = if narrow { 12 } else { 26 };
-            let caption = if filename.chars().count() > max {
-                filename.chars().take(max - 1).collect::<String>() + "…"
-            } else {
-                filename.clone()
-            };
-            ui.label(RichText::new(caption).font(title_font(14.)))
-                .on_hover_text(filename);
-            ui.add_space(8.);
-            ui.label(
-                RichText::new(format!("{} / {}", pos + 1, self.order.len()))
-                    .color(muted)
-                    .size(13.),
-            );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let more_button = icon(ui, Icon::More, tr("更多操作", "More"), false);
-                popup(ui, &more_button, |ui| more(ui, &mut self.cmd, self.top));
-                appearance(ui, &mut self.opts.theme);
-                if icon(ui, Icon::Settings, tr("设置", "Settings"), false).clicked() {
-                    self.cmd = Some(Settings)
-                }
-                if icon(
-                    ui,
-                    Icon::Expand,
-                    tr("全屏  F11", "Full screen  F11"),
-                    self.full,
-                )
-                .clicked()
-                {
-                    self.cmd = Some(Full)
-                }
-                let tools = icon(ui, Icon::Edit, tr("图片工具", "Photo tools"), false);
-                popup(ui, &tools, |ui| context(ui, &mut self.cmd));
-                if icon(
-                    ui,
-                    Icon::Info,
-                    tr("图片信息  I", "Photo information  I"),
-                    false,
-                )
-                .clicked()
-                {
-                    self.cmd = Some(Info)
-                }
-                if icon(
-                    ui,
-                    Icon::Heart,
-                    tr("收藏", "Favorite"),
-                    self.opts.stars.contains(&it.path),
-                )
-                .clicked()
-                {
-                    self.cmd = Some(Star)
-                }
-                ui.separator();
-                controls::wheel_menu(ui, &mut self.opts.wheel);
-            });
-        });
-        let (r, response) = ui.allocate_exact_size(
-            vec2(ui.available_width(), ui.available_height() - 54.),
-            Sense::click_and_drag(),
-        );
+        let r = self.viewer_header(ui, id, pos);
+        let it = &self.items[id];
+        let response = ui.interact(r, ui.id().with("photo"), Sense::click_and_drag());
         let p = ui.painter_at(r);
         p.rect_filled(
             r,
-            theme.radius(),
+            0,
             if theme == Theme::Paper {
                 Color32::from_rgb(237, 237, 234)
             } else {
@@ -890,13 +669,17 @@ impl Gallery {
         }
         response.context_menu(|ui| context(ui, &mut self.cmd));
 
-        if response.hovered()
-            || r.contains(ui.input(|i| i.pointer.hover_pos().unwrap_or(Pos2::ZERO)))
+        if let Some(mouse) = ui
+            .input(|i| i.pointer.hover_pos())
+            .filter(|pt| r.contains(*pt))
         {
             for (x, c, which) in [
                 (r.left() + 27., Prev, Icon::Back),
                 (r.right() - 27., Next, Icon::Next),
             ] {
+                if (mouse.x - x).abs() > 65. {
+                    continue;
+                }
                 let area = Rect::from_center_size(pos2(x, r.center().y), Vec2::splat(38.));
                 let b = overlay
                     .interact(area, ui.id().with(format!("{c:?}")), Sense::click())
@@ -912,88 +695,7 @@ impl Gallery {
                 }
             }
         }
-        ui.horizontal(|ui| {
-            ui.set_height(38.);
-            ui.spacing_mut().item_spacing.x = 4.;
-            if icon(
-                ui,
-                if self.play { Icon::Pause } else { Icon::Play },
-                tr("幻灯片  空格", "Slideshow  Space"),
-                self.play,
-            )
-            .clicked()
-            {
-                self.cmd = Some(Play);
-            }
-            if let Some(player) = &mut self.player {
-                if player.active() {
-                    let label = if player.paused() {
-                        tr("继续动图", "Resume")
-                    } else {
-                        tr("暂停动图", "Pause")
-                    };
-                    if ui.button(label).clicked() {
-                        player.toggle(Instant::now());
-                        ui.ctx().request_repaint();
-                    }
-                } else if let Some(error) = &player.error {
-                    ui.label(tr("静态预览", "Still preview"))
-                        .on_hover_text(error);
-                }
-            }
-            if icon(
-                ui,
-                Icon::Rotate,
-                tr("顺时针旋转", "Rotate clockwise"),
-                false,
-            )
-            .clicked()
-            {
-                self.angle = (self.angle + 1) % 4;
-                self.zoom = 0.;
-            }
-            ui.separator();
-            if icon(ui, Icon::Minus, tr("缩小", "Zoom out"), false).clicked() {
-                self.zoom = (zoom / 1.25).max(fit.min(1.) * 0.1);
-            }
-            if ui
-                .add(
-                    Button::new(format!("{:.0}%", zoom * ui.ctx().pixels_per_point() * 100.))
-                        .frame(false),
-                )
-                .on_hover_text(tr("原始像素", "Actual size"))
-                .clicked()
-            {
-                self.zoom = 1. / ui.ctx().pixels_per_point();
-            }
-            if icon(ui, Icon::Plus, tr("放大", "Zoom in"), false).clicked() {
-                self.zoom = (zoom * 1.25).min(fit.max(1.) * 24.);
-            }
-            if icon(ui, Icon::Fit, tr("适应窗口", "Fit to window"), false).clicked() {
-                self.zoom = 0.;
-                self.pan = Vec2::ZERO;
-            }
-            ui.add_space(12.);
-            if !narrow && self.player.is_none() {
-                ui.label(
-                    RichText::new(format!("{} × {}", it.w, it.h))
-                        .color(muted)
-                        .size(13.),
-                );
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(
-                    RichText::new(format!("{}  {}", it.timestamp(), it.origin()))
-                        .size(13.)
-                        .color(muted),
-                );
-                if narrow && self.player.is_some() {
-                    return;
-                }
-                ui.add_space(10.);
-                ui.label(it.location().chars().take(10).collect::<String>());
-            });
-        });
+        self.viewer_footer(ui, id, zoom, fit);
         if turn != 0 {
             self.step(-(turn as isize));
             ui.ctx().request_repaint();

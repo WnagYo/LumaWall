@@ -7,6 +7,7 @@ mod appearance;
 #[cfg(windows)]
 mod associations;
 mod catalog;
+mod chrome;
 mod controls;
 use appearance::{Preferences, Theme};
 mod dialogs;
@@ -40,6 +41,7 @@ struct Options {
     wheel: wheel::Action,
     theme: Theme,
     language: Language,
+    compact: bool,
     meta: bool,
     recursive: bool,
     delay: u32,
@@ -57,6 +59,7 @@ impl Default for Options {
             wheel: wheel::Action::Zoom,
             theme: Theme::default(),
             language: Language::default(),
+            compact: false,
             meta: true,
             recursive: false,
             delay: 4,
@@ -105,7 +108,6 @@ struct Gallery {
     opts: Options,
     last_view: Preferences,
     last_check: Instant,
-    searching: bool,
     page: settings::Page,
     sample_sheet: Option<TextureHandle>,
     #[cfg(windows)]
@@ -192,7 +194,6 @@ impl Gallery {
         let mut app = Self {
             last_view: Preferences::of(&opts),
             last_check: Instant::now(),
-            searching: false,
             page: settings::Page::General,
             sample_sheet: None,
             #[cfg(windows)]
@@ -582,11 +583,7 @@ impl eframe::App for Gallery {
             self.keys(ctx);
         }
         let theme = self.opts.theme;
-        let margins = if self.current.is_some() {
-            Margin::symmetric(12, 6)
-        } else {
-            Margin::symmetric(theme.margin(), if theme == Theme::Edge { 3 } else { 8 })
-        };
+        let margins = Margin::ZERO;
         CentralPanel::default()
             .frame(Frame::NONE.fill(theme.surface()).inner_margin(margins))
             .show(ctx, |ui| {

@@ -8,11 +8,11 @@
 body{margin:0;background:#f0f1f2;color:#22282c;font:15px/1.55 system-ui,"Microsoft YaHei UI",sans-serif}
 main{max-width:1236px;padding:24px 28px;margin:auto}
 header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-header{justify-content:space-between;margin-bottom:14px}
+header{display:grid;gap:16px;margin-bottom:16px}
 h1{font-size:21px;letter-spacing:-.02em;margin:0 0 4px}
 p{margin:0;color:#5d6469}
-nav{gap:3px;background:#e2e5e7;border-radius:12px;padding:4px}
-button{border:none;color:inherit;font:inherit;background:transparent;padding:6px 12px;border-radius:9px;cursor:pointer}
+nav{gap:3px;justify-content:space-between;background:#e2e5e7;border-radius:12px;padding:4px}
+button{border:none;color:inherit;font:inherit;background:transparent;padding:6px 9px;border-radius:9px;cursor:pointer}
 button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #0002}
 img{width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 6px 28px #1112;outline:1px solid #1111}
 footer{margin-top:16px;font-size:13px;color:#64676c}
@@ -22,15 +22,26 @@ footer{margin-top:16px;font-size:13px;color:#64676c}
 <header>
 <div><h1>映廊 · 界面预览</h1><p id="caption" aria-live="polite"></p></div>
 <nav aria-label="切换预览">
-<button data-id="settings-dark">通用设置</button><button data-id="settings">浅色设置</button><button data-id="viewer-settings">看图与播放</button><button data-id="wall-settings">照片墙设置</button><button data-id="paper">留白</button><button data-id="dark">暗房</button><button data-id="edge">无界</button><button data-id="viewer">看图</button><button data-id="formats">格式关联</button><button data-id="english">English</button>
+<button data-id="dark">照片墙</button>
+<button data-id="compact">收起侧栏</button>
+<button data-id="viewer-dark">单图浏览</button>
+<button data-id="menu">右键菜单</button>
+<button data-id="formats-dark">文件关联</button>
+<button data-id="settings-dark">通用设置</button>
+<button data-id="viewer-settings">看图与播放</button>
+<button data-id="wall-settings">照片墙设置</button>
+<button data-id="paper">留白</button>
+<button data-id="viewer">浅色单图</button>
+<button data-id="edge">无界</button>
+<button data-id="english">English</button>
 </nav>
 </header>
-<img id="shot" width="1180" height="734" src="settings-dark.png" alt="映廊界面">
-<footer>用左右方向键对比预览。打开映廊后，点击右上角的太阳图标切换界面。</footer>
+<img id="shot" width="1180" height="734" src="dark.png" alt="映廊界面">
+<footer>用左右方向键对比预览。在映廊侧栏选择「外观」，或点击工具栏的太阳图标切换主题。</footer>
 </main>
 <script>
 const items=Array.from(document.querySelectorAll('button'));
-const labels=['选择外观主题、语言与启动方式。','浅色模式下的通用设置。','滚轮操作、循环浏览、放映间隔与动图播放。','调整列宽、照片信息和子文件夹。','浅色画布，地点和时间排在照片下方。','深色画布，地点和时间叠在照片底部。','窄间距，鼠标移到照片上才显示信息。','顶部工具栏可选择滚轮翻页或缩放。','常用格式默认勾选，可单独取消或清空。','Switch languages in Settings → General → Language.'];
+const labels=["侧栏可收起，搜索、选择与打开文件夹放在照片墙上方。","点击左上角的侧栏按钮，给照片留出更多空间。","顶部中央翻页，底部中央缩放，右下角设置滚轮操作。","常用操作分组排列，快捷键靠右，删除单独放在底部。","选择图片格式或设置默认应用。语言在「通用设置」中切换。","选择外观、语言与启动方式。","设置滚轮操作、循环浏览、放映间隔与动图播放。","调整列宽、照片信息和子文件夹。","地点和时间排在照片下方。","浅色模式下的单图浏览。","窄间距，鼠标移到照片上显示信息。","Switch languages in Settings → General → Language."];
 let active=0;
 function show(i){
  active=(i+items.length)%items.length;

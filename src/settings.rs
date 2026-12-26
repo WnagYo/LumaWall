@@ -45,7 +45,7 @@ fn text(p: &Painter, at: Pos2, label: &str, size: f32, color: Color32) {
 fn heading(p: &Painter, at: Pos2, label: &str, size: f32, color: Color32) {
     p.text(at, Align2::LEFT_CENTER, label, ui::title_font(size), color);
 }
-fn tint(t: Theme) -> Color32 {
+pub(crate) fn tint(t: Theme) -> Color32 {
     match t {
         Theme::Paper => Color32::from_rgb(224, 239, 235),
         Theme::Dark => Color32::from_rgb(65, 52, 42),
@@ -453,7 +453,15 @@ impl LayoutBox {
     #[cfg(windows)]
     fn file_types(&self, ui: &Ui, app: &mut Gallery) {
         let formats = &mut app.formats;
-        self.language(ui, 94., &mut app.opts);
+        self.row(
+            ui,
+            90.,
+            tr("打开方式", "Open with LumaWall"),
+            tr(
+                "勾选格式后，映廊会出现在 Windows 的「打开方式」菜单中",
+                "Choose which formats list LumaWall in the Windows Open with menu.",
+            ),
+        );
         self.rule(ui, 121.);
         let p = ui.painter();
         text(
@@ -583,11 +591,7 @@ impl Gallery {
                 let lay = LayoutBox {
                     t: theme,
                     body,
-                    stroke: if light {
-                        Color32::from_rgb(228, 231, 233)
-                    } else {
-                        Color32::from_rgb(62, 64, 68)
-                    },
+                    stroke: theme.rule(),
                     quiet: if light {
                         Color32::from_rgb(241, 243, 245)
                     } else {

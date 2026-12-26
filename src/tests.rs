@@ -467,6 +467,8 @@ fn settings_at_minimum_window_size() {
     {
         click(&mut app, 70., 243.);
         assert_eq!(app.page, Page::Types);
+        click(&mut app, 530., 106.);
+        assert_eq!(app.opts.language, Language::English);
         click(&mut app, 245., 202.);
         assert!(app.formats.extensions.contains("png"));
     }
@@ -478,6 +480,100 @@ fn old_preferences_keep_autoplay_on() {
         serde_json::from_str(r#"{"theme":"Dark","wheel":"Navigate","language":"English"}"#)
             .unwrap();
     assert!(old.autoplay);
+    assert!(!old.compact);
     assert_eq!(old.language, Language::English);
     assert_eq!(old.wheel, wheel::Action::Navigate);
+}
+
+#[test]
+fn sidebar_viewer_and_context_controls() {
+    let folder = Directory::new();
+    for i in 0..2 {
+        DynamicImage::new_rgb8(120, 80)
+            .save(folder.0.join(format!("photo{i}.png")))
+            .unwrap();
+    }
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), folder.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    let frame = |app: &mut Gallery, size, events| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().frame(Frame::NONE).show(ctx, |ui| {
+                    if app.current.is_some() {
+                        app.viewer(ui)
+                    } else {
+                        app.wall(ui)
+                    }
+                });
+            },
+        );
+    };
+    let click = |app: &mut Gallery, size, pos, button| {
+        frame(app, size, vec![]);
+        for pressed in [true, false] {
+            frame(
+                app,
+                size,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button,
+                        pressed,
+                        modifiers: Modifiers::NONE,
+                    },
+                ],
+            );
+        }
+    };
+    let wide = vec2(1180., 734.);
+    let small = vec2(760., 510.);
+    let left = PointerButton::Primary;
+    click(&mut app, wide, pos2(155., 36.), left);
+    assert!(app.opts.compact);
+    click(&mut app, wide, pos2(37., 36.), left);
+    assert!(!app.opts.compact);
+    click(&mut app, wide, pos2(65., 134.), left);
+    assert!(app.starred && app.order.is_empty());
+    click(&mut app, wide, pos2(65., 91.), left);
+    assert_eq!(app.order.len(), 2);
+    click(&mut app, wide, pos2(738., 36.), left);
+    frame(&mut app, wide, vec![Event::Text("photo1".into())]);
+    assert_eq!(app.order.len(), 1);
+    click(&mut app, wide, pos2(905., 36.), left);
+    assert_eq!(app.order.len(), 2);
+    click(&mut app, small, pos2(723., 36.), left);
+    assert!(!app.opts.compact);
+    frame(
+        &mut app,
+        small,
+        vec![Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    app.view(0);
+    click(&mut app, small, pos2(435., 32.), left);
+    assert_eq!(app.cmd.take(), Some(Cmd::Next));
+    click(&mut app, small, pos2(384., 478.), left);
+    assert!(app.zoom > 0.);
+    click(&mut app, small, pos2(438., 478.), left);
+    assert_eq!(app.zoom, 0.);
+    click(&mut app, wide, pos2(700., 108.), PointerButton::Secondary);
+    for _ in 0..3 {
+        frame(&mut app, wide, vec![]);
+    }
+    click(&mut app, wide, pos2(772., 130.), left);
+    assert_eq!(app.cmd.take(), Some(Cmd::Copy));
 }

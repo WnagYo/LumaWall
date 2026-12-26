@@ -58,18 +58,18 @@ impl Theme {
             Self::Edge => 3.,
         }
     }
-    pub fn margin(self) -> i8 {
-        match self {
-            Self::Paper => 24,
-            Self::Dark => 16,
-            Self::Edge => 3,
-        }
-    }
     pub fn radius(self) -> u8 {
         match self {
             Self::Paper => 6,
             Self::Dark => 10,
             Self::Edge => 1,
+        }
+    }
+    pub fn rule(self) -> Color32 {
+        if self == Self::Paper {
+            Color32::from_rgb(228, 231, 233)
+        } else {
+            Color32::from_rgb(62, 64, 68)
         }
     }
     pub fn set(self, ctx: &Context) {
@@ -109,6 +109,14 @@ impl Theme {
             w.corner_radius = 7.into();
             w.bg_stroke = Stroke::NONE;
         }
+        v.menu_corner_radius = 12.into();
+        v.window_stroke = Stroke::new(1_f32, self.rule());
+        v.popup_shadow = epaint::Shadow {
+            offset: [0, 7],
+            blur: 26,
+            spread: 0,
+            color: Color32::from_black_alpha(if light { 36 } else { 88 }),
+        };
         ctx.set_visuals(v);
     }
 }
@@ -117,6 +125,8 @@ impl Theme {
 pub struct Preferences {
     #[serde(default = "autoplay_default")]
     pub autoplay: bool,
+    #[serde(default)]
+    pub compact: bool,
     pub theme: Theme,
     pub wheel: wheel::Action,
     #[serde(default)]
@@ -129,6 +139,7 @@ impl Preferences {
     pub fn of(opts: &Options) -> Self {
         Self {
             theme: opts.theme,
+            compact: opts.compact,
             autoplay: opts.autoplay,
             wheel: opts.wheel,
             language: opts.language,
@@ -139,6 +150,7 @@ impl Preferences {
     }
     pub fn apply(self, opts: &mut Options) {
         opts.theme = self.theme;
+        opts.compact = self.compact;
         opts.autoplay = self.autoplay;
         opts.wheel = self.wheel;
         opts.language = self.language;
@@ -204,6 +216,7 @@ mod tests {
         let mut opts = Options::default();
         let desired = Preferences {
             theme: Theme::Edge,
+            compact: true,
             autoplay: false,
             wheel: wheel::Action::Navigate,
             language: Language::English,
