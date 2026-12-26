@@ -1,5 +1,10 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod appearance;
+#[cfg(windows)]
+mod associations;
 mod catalog;
+mod controls;
+use appearance::{Preferences, Theme};
 mod dialogs;
 mod loader;
 mod photo;
@@ -20,10 +25,6 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BG: Color32 = Color32::from_rgb(16, 14, 30);
-const PANEL: Color32 = Color32::from_rgb(27, 24, 46);
-const ACCENT: Color32 = Color32::from_rgb(174, 161, 255);
-const MUTED: Color32 = Color32::from_rgb(177, 173, 202);
 const WHITE: Color32 = Color32::from_rgb(248, 246, 255);
 #[derive(Serialize, Deserialize)]
 #[serde(default)]
@@ -32,6 +33,7 @@ struct Options {
     stars: HashSet<PathBuf>,
     size: f32,
     wheel: wheel::Action,
+    theme: Theme,
     meta: bool,
     recursive: bool,
     delay: u32,
@@ -46,6 +48,7 @@ impl Default for Options {
             stars: HashSet::new(),
             size: 206.,
             wheel: wheel::Action::Zoom,
+            theme: Theme::default(),
             meta: true,
             recursive: false,
             delay: 4,
@@ -91,6 +94,11 @@ enum Cmd {
 }
 struct Gallery {
     opts: Options,
+    last_view: Preferences,
+    last_check: Instant,
+    searching: bool,
+    #[cfg(windows)]
+    formats: associations::Selection,
     items: Vec<Item>,
     order: Vec<usize>,
     selected: HashSet<usize>,
@@ -132,6 +140,12 @@ impl Gallery {
             .unwrap_or_default();
         opts.sort = opts.sort.min(3);
         opts.size = opts.size.clamp(wall::MIN, wall::MAX);
+        if let Some(p) = Preferences::read(&home()) {
+            p.apply(&mut opts);
+        } else {
+            let _ = Preferences::of(&opts).store(&home());
+        }
+        opts.theme.set(ctx);
         let path = std::env::args_os()
             .nth(1)
             .map(PathBuf::from)
@@ -144,10 +158,29 @@ impl Gallery {
                     catalog::examples()
                 }
             });
-        Self::start(ctx, opts, path)
+        let app = Self::start(ctx, opts, path);
+        #[cfg(windows)]
+        {
+            let mut app = app;
+            if std::env::args_os()
+                .nth(1)
+                .is_some_and(|s| s == "--associations")
+                || (std::env::args_os().nth(1).is_none() && associations::pending())
+            {
+                let _ = app.action(ctx, Cmd::Default);
+            }
+            app
+        }
+        #[cfg(not(windows))]
+        app
     }
     fn start(ctx: &Context, opts: Options, path: PathBuf) -> Self {
         let mut app = Self {
+            last_view: Preferences::of(&opts),
+            last_check: Instant::now(),
+            searching: false,
+            #[cfg(windows)]
+            formats: associations::Selection::default(),
             opts,
             items: vec![],
             order: vec![],
@@ -403,7 +436,10 @@ impl Gallery {
                 self.tick = Instant::now();
             }
             #[cfg(windows)]
-            Default => system::register()?,
+            Default => {
+                self.formats = associations::Selection::read();
+                self.dialog = Some(Default);
+            }
             Batch(op) => {
                 if self.job.is_some() {
                     return Err("请等待上一项任务完成".into());
@@ -496,6 +532,7 @@ fn pick() -> rfd::FileDialog {
 
 impl eframe::App for Gallery {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        self.sync_view(ctx);
         self.poll(ctx);
         if self.dialog.is_none() {
             if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
@@ -504,8 +541,14 @@ impl eframe::App for Gallery {
             }
             self.keys(ctx);
         }
+        let theme = self.opts.theme;
+        let margins = if self.current.is_some() {
+            Margin::symmetric(12, 6)
+        } else {
+            Margin::symmetric(theme.margin(), if theme == Theme::Edge { 3 } else { 8 })
+        };
         CentralPanel::default()
-            .frame(Frame::NONE.fill(BG).inner_margin(Margin::symmetric(18, 10)))
+            .frame(Frame::NONE.fill(theme.surface()).inner_margin(margins))
             .show(ctx, |ui| {
                 if self.dialog.is_some() {
                     ui.disable();
@@ -517,6 +560,7 @@ impl eframe::App for Gallery {
                 }
             });
         self.dialogs(ctx);
+        self.sync_view(ctx);
         if let Some(c) = self.cmd.take() {
             if let Err(e) = self.action(ctx, c) {
                 self.notify(e);
@@ -531,7 +575,7 @@ impl eframe::App for Gallery {
                     .anchor(Align2::CENTER_BOTTOM, [0., -50.])
                     .show(ctx, |ui| {
                         Frame::popup(ui.style())
-                            .fill(Color32::from_rgb(65, 52, 110))
+                            .fill(theme.panel())
                             .inner_margin(12)
                             .show(ui, |ui| {
                                 ui.set_max_width(560.);
@@ -549,6 +593,14 @@ impl eframe::App for Gallery {
     }
 }
 fn main() -> eframe::Result {
+    #[cfg(windows)]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|s| s == "--unregister")
+    {
+        associations::uninstall();
+        return Ok(());
+    }
     let mut viewport = ViewportBuilder::default()
         .with_inner_size([1180., 734.])
         .with_min_inner_size([760., 510.])
@@ -557,7 +609,7 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(icon);
     }
     eframe::run_native(
-        "映廊  ·  LumaWall",
+        concat!("映廊  ·  LumaWall  ", env!("CARGO_PKG_VERSION")),
         eframe::NativeOptions {
             viewport,
             ..Default::default()

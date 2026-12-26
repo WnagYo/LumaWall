@@ -34,28 +34,6 @@ pub fn other(p: &Path) -> Res<()> {
     result.map_err(|e| e.to_string())
 }
 #[cfg(windows)]
-pub fn register() -> Res<()> {
-    use winreg::{RegKey, enums::HKEY_CURRENT_USER};
-    fn write() -> std::io::Result<()> {
-        let root = RegKey::predef(HKEY_CURRENT_USER);
-        let exe = std::env::current_exe()?;
-        let (cmd, _) = root.create_subkey(r"Software\Classes\LumaWall.Image\shell\open\command")?;
-        cmd.set_value("", &format!("\"{}\" \"%1\"", exe.display()))?;
-        let (caps, _) = root.create_subkey(r"Software\LumaWall\Capabilities")?;
-        caps.set_value("ApplicationName", &"映廊 LumaWall")?;
-        caps.set_value("ApplicationDescription", &"图片浏览与照片墙")?;
-        let (formats, _) = caps.create_subkey("FileAssociations")?;
-        for ext in crate::catalog::FORMATS {
-            formats.set_value(format!(".{ext}"), &"LumaWall.Image")?;
-        }
-        root.create_subkey(r"Software\RegisteredApplications")?
-            .0
-            .set_value("LumaWall", &r"Software\LumaWall\Capabilities")?;
-        open::that_detached("ms-settings:defaultapps?registeredAppUser=LumaWall")
-    }
-    write().map_err(|e| e.to_string())
-}
-#[cfg(windows)]
 pub fn wallpaper(p: &Path) -> Res<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::UI::WindowsAndMessaging::*;

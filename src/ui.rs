@@ -1,5 +1,6 @@
 use super::*;
 use Cmd::*;
+use controls::{Icon, appearance, icon, popup};
 pub fn style(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
     if let Some(data) = &*photo::FONT {
@@ -12,15 +13,7 @@ pub fn style(ctx: &Context) {
     }
     ctx.set_fonts(fonts);
     let mut s = (*ctx.style()).clone();
-    s.visuals = Visuals::dark();
-    s.visuals.panel_fill = BG;
-    s.visuals.window_fill = PANEL;
-    s.visuals.extreme_bg_color = BG;
-    s.visuals.override_text_color = Some(WHITE);
-    s.visuals.selection.bg_fill = Color32::from_rgb(90, 73, 162);
-    s.visuals.widgets.inactive.weak_bg_fill = Color32::from_rgb(43, 39, 67);
-    s.visuals.widgets.hovered.weak_bg_fill = Color32::from_rgb(72, 61, 113);
-    s.visuals.widgets.active.weak_bg_fill = Color32::from_rgb(90, 73, 162);
+    s.visuals = Visuals::light();
     s.spacing.button_padding = vec2(11., 7.);
     s.spacing.item_spacing = vec2(7., 7.);
     for w in [
@@ -35,10 +28,14 @@ pub fn style(ctx: &Context) {
         s.text_styles.insert(ts, FontId::proportional(15.));
     }
     ctx.set_style(s);
+    Theme::default().set(ctx);
 }
 
 pub fn primary(ui: &mut Ui, text: &str) -> Response {
-    ui.add(Button::new(RichText::new(text).color(BG).strong()).fill(ACCENT))
+    ui.add(
+        Button::new(RichText::new(text).color(ui.visuals().panel_fill).strong())
+            .fill(ui.visuals().selection.stroke.color),
+    )
 }
 fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, rows: &[(&str, &str, Cmd)]) {
     ui.set_min_width(205.);
@@ -53,6 +50,7 @@ fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, rows: &[(&str, &str, Cmd)]) {
         {
             *cmd = Some(c);
             ui.close_menu();
+            ui.memory_mut(|m| m.close_popup());
         }
     }
 }
@@ -88,7 +86,7 @@ fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
             ("打开文件夹…", "Ctrl+Shift+O", Folder),
             ("示例画廊", "", Demo),
             #[cfg(windows)]
-            ("设为默认看图工具", "", Default),
+            ("格式关联与默认应用", "", Default),
         ],
     );
     ui.separator();
@@ -139,16 +137,15 @@ fn logo(ui: &mut Ui) {
             Stroke::NONE,
         ));
     }
-    ui.label(RichText::new("映廊").size(22.).strong());
-    ui.label(RichText::new("LumaWall").size(17.).color(ACCENT).strong());
+    ui.label(RichText::new("映廊").size(20.).strong());
 }
 fn shade(p: &Painter, r: Rect) {
     let mut mesh = Mesh::default();
     let bottom = r.bottom() - 7.;
-    let top = (bottom - 110.).max(r.top());
+    let top = (bottom - 95.).max(r.top());
     for (y, a) in [(top, 0), (top + (bottom - top) * 0.55, 125), (bottom, 222)] {
         for x in [r.left(), r.right()] {
-            mesh.colored_vertex(pos2(x, y), Color32::from_rgba_unmultiplied(16, 10, 43, a));
+            mesh.colored_vertex(pos2(x, y), Color32::from_rgba_unmultiplied(9, 11, 14, a));
         }
     }
     mesh.indices = vec![0, 1, 2, 1, 2, 3, 2, 3, 4, 3, 4, 5];
@@ -161,151 +158,126 @@ fn shade(p: &Painter, r: Rect) {
             nw: 0,
             ne: 0,
         },
-        Color32::from_rgba_unmultiplied(16, 10, 43, 222),
+        Color32::from_rgba_unmultiplied(9, 11, 14, 222),
     );
 }
 impl Gallery {
     pub fn wall(&mut self, ui: &mut Ui) {
+        let theme = self.opts.theme;
+        let edge = theme == Theme::Edge;
+        let paper = theme == Theme::Paper;
+        let muted = theme.muted();
+        let accent = theme.accent();
         let narrow = ui.available_width() < 940.;
+        let caption = if paper && self.opts.meta { 47. } else { 0. };
+        self.wall.configure(theme.gap(), caption);
         ui.horizontal(|ui| {
-            ui.set_height(41.);
-            logo(ui);
-            ui.add_space(18.);
-            ui.spacing_mut().item_spacing.x = 12.;
-            for (i, label) in ["照片墙", "我的收藏"].iter().enumerate() {
-                let active = self.starred == (i == 1);
-                let r = ui.add(
-                    Button::new(RichText::new(*label).size(16.).color(if active {
-                        ACCENT
-                    } else {
-                        MUTED
-                    }))
-                    .frame(false),
-                );
-                if active {
-                    ui.painter().line_segment(
-                        [
-                            r.rect.left_bottom() + vec2(12., 1.),
-                            r.rect.right_bottom() - vec2(12., -1.),
-                        ],
-                        Stroke::new(2_f32, ACCENT),
-                    );
-                }
-                if r.clicked() {
-                    self.starred = i == 1;
-                    self.filter();
-                    self.selected.clear();
-                    self.anchor = None;
-                }
+            ui.set_height(if edge { 38. } else { 46. });
+            ui.spacing_mut().item_spacing.x = 5.;
+            if !edge {
+                logo(ui);
+                ui.add_space(8.);
+                ui.separator();
+                ui.add_space(10.);
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("•••", |ui| more(ui, &mut self.cmd, self.top));
-                if primary(ui, "＋  打开文件夹").clicked() {
-                    self.cmd = Some(Folder)
-                }
-                if ui.button("打开图片").clicked() {
-                    self.cmd = Some(Open)
-                }
-                if !narrow {
-                    Frame::NONE
-                        .fill(PANEL)
-                        .corner_radius(9)
-                        .inner_margin(Margin::symmetric(12, 7))
-                        .show(ui, |ui| {
-                            if ui
-                                .add(
-                                    TextEdit::singleline(&mut self.search)
-                                        .frame(false)
-                                        .desired_width(182.)
-                                        .hint_text("搜索地点、日期或文件名"),
-                                )
-                                .changed()
-                            {
-                                self.filter();
-                                self.selected.clear();
-                                self.anchor = None;
-                            }
-                        });
-                }
-            });
-        });
-        ui.add_space(3.);
-        ui.horizontal(|ui| {
-            ui.set_height(34.);
+            if edge {
+                ui.add_space(9.);
+            }
             let title = if self.starred {
-                "我的收藏".into()
+                "我的收藏".to_owned()
             } else {
                 name(&self.opts.folder)
             };
+            let title = if title.is_empty() {
+                "照片墙".to_string()
+            } else {
+                title
+            };
+            let max = if narrow || self.searching { 9 } else { 19 };
+            let label = if title.chars().count() > max {
+                title.chars().take(max).collect::<String>() + "…"
+            } else {
+                title
+            };
             ui.label(
-                RichText::new(
-                    title
-                        .chars()
-                        .take(if narrow { 8 } else { 19 })
-                        .collect::<String>(),
-                )
-                .size(18.)
-                .strong(),
+                RichText::new(label)
+                    .size(if edge { 15. } else { 17. })
+                    .strong(),
             )
             .on_hover_text(self.opts.folder.display().to_string());
-            ui.label(RichText::new(format!("{} 张", self.order.len())).color(MUTED));
+            ui.add_space(6.);
+            ui.label(
+                RichText::new(format!("{} 张", self.order.len()))
+                    .size(14.)
+                    .color(muted),
+            );
             if self.loading.is_some() {
                 ui.spinner();
             }
-            if !self.selected.is_empty() {
-                ui.colored_label(ACCENT, format!("已选 {}", self.selected.len()));
-            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("批量处理", |ui| batch(ui, &mut self.cmd));
-                if ui
-                    .selectable_label(
-                        self.select_mode,
-                        if self.select_mode {
-                            "取消选择"
-                        } else {
-                            "多选"
-                        },
-                    )
-                    .clicked()
-                {
-                    self.select_mode = !self.select_mode;
-                    self.selected.clear();
+                let more_button = icon(ui, Icon::More, "更多操作", false);
+                popup(ui, &more_button, |ui| more(ui, &mut self.cmd, self.top));
+                appearance(ui, &mut self.opts.theme);
+                if icon(ui, Icon::Settings, "设置", false).clicked() {
+                    self.cmd = Some(Settings)
                 }
-                let prev = self.opts.sort;
-                let labels = ["文件名", "时间从新到旧", "时间从旧到新", "地点"];
-                ComboBox::from_id_salt("sort")
-                    .selected_text(labels[prev])
-                    .width(102.)
-                    .show_ui(ui, |ui| {
-                        for (i, t) in labels.iter().enumerate() {
-                            ui.selectable_value(&mut self.opts.sort, i, *t);
-                        }
-                    });
-                if prev != self.opts.sort {
-                    self.filter();
+                ui.add_space(4.);
+                if !edge && !narrow {
+                    if primary(ui, "＋  打开文件夹").clicked() {
+                        self.cmd = Some(Folder)
+                    }
+                } else if icon(ui, Icon::Folder, "打开文件夹", false).clicked() {
+                    self.cmd = Some(Folder)
                 }
-                if !narrow {
-                    ui.separator();
-                    ui.add(
-                        Slider::new(&mut self.opts.size, wall::MIN..=wall::MAX).show_value(false),
-                    )
-                    .on_hover_text("调整照片大小（Ctrl + 滚轮）");
-                    ui.label(RichText::new("大小").color(MUTED));
-                } else if ui
-                    .add(
-                        TextEdit::singleline(&mut self.search)
-                            .desired_width(100.)
-                            .hint_text("搜索"),
-                    )
-                    .changed()
-                {
+                if icon(ui, Icon::Image, "打开图片  Ctrl+O", false).clicked() {
+                    self.cmd = Some(Open)
+                }
+                ui.add_space(5.);
+                ui.separator();
+                if icon(ui, Icon::Heart, "查看本相册收藏", self.starred).clicked() {
+                    self.starred = !self.starred;
                     self.filter();
                     self.selected.clear();
                     self.anchor = None;
                 }
+                let toggle = icon(
+                    ui,
+                    if self.searching {
+                        Icon::Close
+                    } else {
+                        Icon::Search
+                    },
+                    "搜索地点、日期或文件名",
+                    self.searching,
+                );
+                if toggle.clicked() {
+                    self.searching = !self.searching;
+                    if !self.searching {
+                        self.search.clear();
+                        self.filter();
+                    }
+                }
+                if self.searching {
+                    let search = ui.add(
+                        TextEdit::singleline(&mut self.search)
+                            .desired_width(if narrow { 96. } else { 188. })
+                            .hint_text("搜索照片"),
+                    );
+                    if toggle.clicked() {
+                        search.request_focus();
+                    }
+                    if search.changed() {
+                        self.filter();
+                        self.selected.clear();
+                        self.anchor = None;
+                    }
+                }
             });
         });
-        let height = (ui.available_height() - 30.).max(100.);
+        if paper {
+            ui.add_space(6.);
+        }
+        let height = (ui.available_height() - 44.).max(100.);
         if self.order.is_empty() {
             ui.allocate_ui_with_layout(
                 vec2(ui.available_width(), height),
@@ -328,7 +300,7 @@ impl Gallery {
                 .auto_shrink([false, false])
                 .max_height(height)
                 .show_viewport(ui, |ui, viewport| {
-                    let width = ui.available_width() - 6.;
+                    let width = ui.available_width() - if edge { 0. } else { 3. };
                     let sizes = self
                         .order
                         .iter()
@@ -372,19 +344,21 @@ impl Gallery {
                         if self.reveal && Some(id) == self.anchor {
                             ui.scroll_to_rect(r, Some(Align::Center));
                         }
-                        if !viewport.intersects(*rect) {
+                        if !viewport
+                            .intersects(Rect::from_min_max(rect.min, rect.max + vec2(0., caption)))
+                        {
                             continue;
                         }
                         let it = &self.items[id];
                         let response = ui
                             .interact(r, ui.make_persistent_id(("card", id)), Sense::click())
                             .on_hover_cursor(CursorIcon::PointingHand);
-                        let p = ui.painter_at(r);
-                        p.rect_filled(r, 9, PANEL);
+                        let p = ui.painter_at(Rect::from_min_max(r.min, r.max + vec2(0., caption)));
+                        p.rect_filled(r, theme.radius(), theme.panel());
                         match self.loader.get(&it.path, false) {
                             Some(Ok(tex)) => Image::new(&tex)
                                 .fit_to_exact_size(r.size())
-                                .corner_radius(9)
+                                .corner_radius(theme.radius())
                                 .paint_at(ui, r),
                             Some(Err(_)) => {
                                 p.text(
@@ -392,55 +366,67 @@ impl Gallery {
                                     Align2::CENTER_CENTER,
                                     "无法解码",
                                     FontId::proportional(14.),
-                                    MUTED,
+                                    muted,
                                 );
                             }
                             None => {}
                         }
                         let selected = self.selected.contains(&id);
                         let hover = response.hovered();
-                        if self.opts.meta && r.height() > 66. {
-                            shade(&p, r);
-                            let x = r.left() + 13.;
-                            let y = r.bottom() - 12.;
+
+                        if self.opts.meta && (paper || (r.height() > 58. && (!edge || hover))) {
+                            if !paper {
+                                shade(&p, r);
+                            }
+                            let x = r.left() + if paper { 1. } else { 13. };
+                            let y = if paper {
+                                r.bottom() + 43.
+                            } else {
+                                r.bottom() - 10.
+                            };
+                            let font = FontId::proportional(if paper { 15. } else { 17. });
                             let mut place = it.place.clone();
-                            if p.layout_no_wrap(place.clone(), FontId::proportional(19.), WHITE)
+                            let width = r.width() - if paper { 2. } else { 26. };
+                            if p.layout_no_wrap(place.clone(), font.clone(), WHITE)
                                 .size()
                                 .x
-                                > r.width() - 24.
+                                > width
                             {
                                 place = place
                                     .chars()
-                                    .take(((r.width() - 42.) / 18.) as usize)
+                                    .take(((width - 20.) / font.size) as usize)
                                     .collect::<String>()
                                     + "…";
-                            }
-                            let title = pos2(x, y - 19.);
-                            for dx in [0., 0.55] {
-                                p.text(
-                                    title + vec2(dx, 0.),
-                                    Align2::LEFT_BOTTOM,
-                                    &place,
-                                    FontId::proportional(19.),
-                                    WHITE,
-                                );
                             }
                             let info = if it.source == "拍摄" {
                                 it.time.clone()
                             } else {
                                 format!("{}  {}", it.time, it.source)
                             };
+                            for dx in [0., 0.35] {
+                                p.text(
+                                    pos2(x + dx, y - 18.),
+                                    Align2::LEFT_BOTTOM,
+                                    &place,
+                                    font.clone(),
+                                    if paper { theme.fg() } else { WHITE },
+                                );
+                            }
                             p.text(
                                 pos2(x, y),
                                 Align2::LEFT_BOTTOM,
                                 info,
-                                FontId::proportional(((r.width() - 24.) / 12.).clamp(10., 14.)),
-                                Color32::from_rgb(223, 219, 241),
+                                FontId::proportional((width / 12.).clamp(9., 13.)),
+                                if paper {
+                                    muted
+                                } else {
+                                    Color32::from_gray(226)
+                                },
                             );
                         }
-                        if (self.opts.meta || selected || hover) && r.height() > 90. {
+                        if selected || ((self.select_mode || hover) && r.height() > 68.) {
                             let text = if selected {
-                                "✓".to_string()
+                                "✓".into()
                             } else {
                                 format!("{:02}", idx + 1)
                             };
@@ -452,9 +438,9 @@ impl Gallery {
                                 chip,
                                 6,
                                 if selected {
-                                    ACCENT
+                                    accent
                                 } else {
-                                    Color32::from_rgba_unmultiplied(15, 10, 39, 177)
+                                    Color32::from_black_alpha(140)
                                 },
                             );
                             p.text(
@@ -462,7 +448,7 @@ impl Gallery {
                                 Align2::CENTER_CENTER,
                                 text,
                                 FontId::proportional(14.),
-                                if selected { BG } else { WHITE },
+                                if selected { theme.surface() } else { WHITE },
                             );
                         }
                         let fav = self.opts.stars.contains(&it.path);
@@ -481,8 +467,8 @@ impl Gallery {
                         if selected || hover {
                             p.rect_stroke(
                                 r,
-                                9,
-                                Stroke::new(2_f32, if selected { ACCENT } else { WHITE }),
+                                theme.radius(),
+                                Stroke::new(2_f32, if selected { accent } else { WHITE }),
                                 StrokeKind::Inside,
                             );
                         }
@@ -518,15 +504,14 @@ impl Gallery {
                             self.anchor = Some(id);
                         }
                         response.context_menu(|ui| context(ui, &mut self.cmd));
-                        response.on_hover_text(format!(
-                            "{}   {} × {}\n{}  ·  {} {}",
-                            name(&it.path),
-                            it.w,
-                            it.h,
-                            it.place,
-                            it.source,
-                            it.time
-                        ));
+                        if hover && r.height() <= 58. {
+                            response.on_hover_text(format!(
+                                "{}  ·  {}  {}",
+                                name(&it.path),
+                                it.place,
+                                it.time
+                            ));
+                        }
                     }
                     self.reveal = false;
                     if let Some(id) = open {
@@ -541,25 +526,79 @@ impl Gallery {
                     }
                 });
         }
+
         ui.horizontal(|ui| {
+            ui.set_height(34.);
+            if edge {
+                ui.add_space(8.);
+            }
             if self.job.is_some() {
                 ui.spinner();
                 ui.label(&self.progress);
             } else {
-                ui.colored_label(
-                    MUTED,
+                if icon(
+                    ui,
+                    Icon::Select,
                     if self.select_mode {
-                        "Shift 连选    Ctrl + A 全选    Esc 取消"
+                        "取消选择"
                     } else {
-                        "单击看图    右键编辑    Ctrl + 滚轮缩放照片墙"
+                        "多选"
                     },
-                );
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.small_button("幻灯片  →").clicked() {
+                    self.select_mode,
+                )
+                .clicked()
+                {
+                    self.select_mode = !self.select_mode;
+                    self.selected.clear();
+                }
+                if self.select_mode {
+                    ui.colored_label(accent, format!("已选 {}", self.selected.len()));
+                }
+                ui.menu_button("批量处理", |ui| batch(ui, &mut self.cmd));
+                if icon(ui, Icon::Play, "幻灯片", false).clicked() {
                     self.cmd = Some(Play)
                 }
-                ui.checkbox(&mut self.opts.meta, "地点与时间");
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if icon(ui, Icon::Plus, "放大照片墙", false).clicked() {
+                    self.opts.size = self.wall.resize(1);
+                }
+                ui.add(Slider::new(&mut self.opts.size, wall::MIN..=wall::MAX).show_value(false))
+                    .on_hover_text("Ctrl + 滚轮");
+                if icon(ui, Icon::Minus, "缩小照片墙", false).clicked() {
+                    self.opts.size = self.wall.resize(-1);
+                }
+                ui.separator();
+                let labels = ["文件名", "最新优先", "最早优先", "地点"];
+                let prev = self.opts.sort;
+                let sort = icon(ui, Icon::Sort, "排序", false);
+                popup(ui, &sort, |ui| {
+                    for (i, t) in labels.iter().enumerate() {
+                        if ui.selectable_value(&mut self.opts.sort, i, *t).clicked() {
+                            ui.memory_mut(|m| m.close_popup());
+                        }
+                    }
+                });
+                if prev != self.opts.sort {
+                    self.filter();
+                }
+                if !narrow {
+                    ui.label(RichText::new(labels[prev]).color(muted).size(14.));
+                }
+                if icon(
+                    ui,
+                    Icon::Info,
+                    if edge {
+                        "悬停显示地点与时间"
+                    } else {
+                        "显示地点与时间"
+                    },
+                    self.opts.meta,
+                )
+                .clicked()
+                {
+                    self.opts.meta = !self.opts.meta;
+                }
             });
         });
     }
@@ -568,43 +607,52 @@ impl Gallery {
         let id = self.current.unwrap();
         let it = &self.items[id];
         let pos = self.order.iter().position(|&v| v == id).unwrap_or(0);
+
+        let theme = self.opts.theme;
+        let muted = theme.muted();
+        let narrow = ui.available_width() < 940.;
         ui.horizontal(|ui| {
-            ui.set_height(40.);
-            if ui.button("←  照片墙").clicked() {
+            ui.set_height(37.);
+            ui.spacing_mut().item_spacing.x = 5.;
+            if icon(ui, Icon::Grid, "返回照片墙  Esc", false).clicked() {
                 self.cmd = Some(Wall)
             }
-            ui.colored_label(MUTED, format!("{} / {}", pos + 1, self.order.len()));
+            ui.add_space(4.);
+            let filename = name(&it.path);
+            let max = if narrow { 12 } else { 26 };
+            let caption = if filename.chars().count() > max {
+                filename.chars().take(max - 1).collect::<String>() + "…"
+            } else {
+                filename.clone()
+            };
+            ui.label(RichText::new(caption).strong())
+                .on_hover_text(filename);
+            ui.add_space(8.);
             ui.label(
-                RichText::new(
-                    name(&it.path)
-                        .chars()
-                        .take(if ui.available_width() > 750. { 32 } else { 12 })
-                        .collect::<String>(),
-                )
-                .strong(),
+                RichText::new(format!("{} / {}", pos + 1, self.order.len()))
+                    .color(muted)
+                    .size(13.),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.menu_button("•••", |ui| more(ui, &mut self.cmd, self.top));
-                ui.menu_button("图片工具", |ui| context(ui, &mut self.cmd));
-                if ui
-                    .button(if self.full { "退出全屏" } else { "全屏" })
-                    .clicked()
-                {
+                let more_button = icon(ui, Icon::More, "更多操作", false);
+                popup(ui, &more_button, |ui| more(ui, &mut self.cmd, self.top));
+                appearance(ui, &mut self.opts.theme);
+                if icon(ui, Icon::Settings, "设置", false).clicked() {
+                    self.cmd = Some(Settings)
+                }
+                if icon(ui, Icon::Expand, "全屏  F11", self.full).clicked() {
                     self.cmd = Some(Full)
                 }
-                if ui.button("信息").clicked() {
+                let tools = icon(ui, Icon::Edit, "图片工具", false);
+                popup(ui, &tools, |ui| context(ui, &mut self.cmd));
+                if icon(ui, Icon::Info, "图片信息  I", false).clicked() {
                     self.cmd = Some(Info)
                 }
-                if ui
-                    .button(if self.opts.stars.contains(&it.path) {
-                        "♥"
-                    } else {
-                        "♡"
-                    })
-                    .clicked()
-                {
+                if icon(ui, Icon::Heart, "收藏", self.opts.stars.contains(&it.path)).clicked() {
                     self.cmd = Some(Star)
                 }
+                ui.separator();
+                controls::wheel_menu(ui, &mut self.opts.wheel);
             });
         });
         let (r, response) = ui.allocate_exact_size(
@@ -612,7 +660,15 @@ impl Gallery {
             Sense::click_and_drag(),
         );
         let p = ui.painter_at(r);
-        p.rect_filled(r, 10, Color32::from_rgb(9, 8, 16));
+        p.rect_filled(
+            r,
+            theme.radius(),
+            if theme == Theme::Paper {
+                Color32::from_rgb(237, 237, 234)
+            } else {
+                Color32::from_rgb(10, 11, 12)
+            },
+        );
         let mut size = vec2(it.w.max(1) as _, it.h.max(1) as _);
         if self.angle % 2 != 0 {
             size = vec2(size.y, size.x)
@@ -620,7 +676,10 @@ impl Gallery {
         let fit = (r.width() / size.x).min(r.height() / size.y);
         let zoom = if self.zoom == 0. { fit } else { self.zoom };
         let mut turn = 0;
-        if response.hovered() {
+        if ui.is_enabled()
+            && !ui.memory(|m| m.any_popup_open())
+            && ui.input(|i| i.pointer.hover_pos().is_none_or(|pt| r.contains(pt)))
+        {
             let navigate = self.opts.wheel == wheel::Action::Navigate;
             if navigate {
                 turn = ui.input(|i| self.wheel.steps(&i.events, i.time, false));
@@ -688,7 +747,7 @@ impl Gallery {
                     Align2::CENTER_CENTER,
                     format!("无法显示图片\n{e}"),
                     FontId::proportional(15.),
-                    WHITE,
+                    theme.fg(),
                 );
             }
             None => {}
@@ -701,49 +760,83 @@ impl Gallery {
             );
         }
         response.context_menu(|ui| context(ui, &mut self.cmd));
-        for (x, c, label) in [(r.left() + 28., Prev, "←"), (r.right() - 28., Next, "→")] {
-            if overlay
-                .put(
-                    Rect::from_center_size(pos2(x, r.center().y), vec2(40., 52.)),
-                    Button::new(RichText::new(label).size(22.))
-                        .fill(Color32::from_black_alpha(130)),
-                )
-                .clicked()
-            {
-                self.cmd = Some(c);
+
+        if response.hovered()
+            || r.contains(ui.input(|i| i.pointer.hover_pos().unwrap_or(Pos2::ZERO)))
+        {
+            for (x, c, which) in [
+                (r.left() + 27., Prev, Icon::Back),
+                (r.right() - 27., Next, Icon::Next),
+            ] {
+                let area = Rect::from_center_size(pos2(x, r.center().y), Vec2::splat(38.));
+                let b = overlay
+                    .interact(area, ui.id().with(format!("{c:?}")), Sense::click())
+                    .on_hover_cursor(CursorIcon::PointingHand);
+                p.circle_filled(
+                    area.center(),
+                    18.,
+                    Color32::from_black_alpha(if b.hovered() { 170 } else { 100 }),
+                );
+                controls::draw(&p, area.shrink(7.), which, WHITE);
+                if b.clicked() {
+                    self.cmd = Some(c);
+                }
             }
         }
         ui.horizontal(|ui| {
-            ui.colored_label(MUTED, format!("{} × {}", it.w, it.h));
-            if ui.button("−").clicked() {
+            ui.set_height(38.);
+            ui.spacing_mut().item_spacing.x = 4.;
+            if icon(
+                ui,
+                if self.play { Icon::Pause } else { Icon::Play },
+                "幻灯片  空格",
+                self.play,
+            )
+            .clicked()
+            {
+                self.cmd = Some(Play);
+            }
+            if icon(ui, Icon::Rotate, "顺时针旋转", false).clicked() {
+                self.angle = (self.angle + 1) % 4;
+                self.zoom = 0.;
+            }
+            ui.separator();
+            if icon(ui, Icon::Minus, "缩小", false).clicked() {
                 self.zoom = (zoom / 1.25).max(fit.min(1.) * 0.1);
             }
             if ui
-                .button(format!("{:.0}%", zoom * ui.ctx().pixels_per_point() * 100.))
+                .add(
+                    Button::new(format!("{:.0}%", zoom * ui.ctx().pixels_per_point() * 100.))
+                        .frame(false),
+                )
                 .on_hover_text("原始像素")
                 .clicked()
             {
                 self.zoom = 1. / ui.ctx().pixels_per_point();
             }
-            if ui.button("＋").clicked() {
+            if icon(ui, Icon::Plus, "放大", false).clicked() {
                 self.zoom = (zoom * 1.25).min(fit.max(1.) * 24.);
             }
-            if ui.button("适应").clicked() {
+            if icon(ui, Icon::Fit, "适应窗口", false).clicked() {
                 self.zoom = 0.;
                 self.pan = Vec2::ZERO;
             }
-            if ui.button("旋转").clicked() {
-                self.angle = (self.angle + 1) % 4;
-                self.zoom = 0.;
-            }
-            if ui.button(if self.play { "暂停" } else { "播放" }).clicked() {
-                self.cmd = Some(Play)
+            ui.add_space(12.);
+            if !narrow {
+                ui.label(
+                    RichText::new(format!("{} × {}", it.w, it.h))
+                        .color(muted)
+                        .size(13.),
+                );
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(format!("{}  {}", it.time, it.source));
                 ui.label(
-                    RichText::new(it.place.chars().take(10).collect::<String>()).color(ACCENT),
+                    RichText::new(format!("{}  {}", it.time, it.source))
+                        .size(13.)
+                        .color(muted),
                 );
+                ui.add_space(10.);
+                ui.label(it.place.chars().take(10).collect::<String>());
             });
         });
         if turn != 0 {

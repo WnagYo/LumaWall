@@ -6,6 +6,8 @@ impl Gallery {
         let title = match c {
             Cmd::Info => "图片信息",
             Cmd::Settings => "设置",
+            #[cfg(windows)]
+            Cmd::Default => "图片格式关联",
             Cmd::Help => "关于映廊与快捷键",
             Cmd::Delete => "移到回收站",
             Cmd::Batch(op) | Cmd::Edit(op) => op.label(),
@@ -15,13 +17,49 @@ impl Gallery {
         let mut finish = false;
         let mut submit = false;
         let mut refresh = false;
+        let mut settings_cmd = None;
+        let muted = self.opts.theme.muted();
         let id = self.current.or(self.anchor);
         Window::new(title).id(Id::new("dialog")).open(&mut open).collapsible(false).resizable(false)
+        .frame(Frame::window(&ctx.style()).inner_margin(18).corner_radius(14))
         .anchor(Align2::CENTER_CENTER,Vec2::ZERO).show(ctx,|ui|{
             ui.set_width(430.);
             ScrollArea::vertical().max_height(ctx.screen_rect().height()-160.).show(ui,|ui|{
                 ui.set_max_width(430.);
                 match c{
+                    #[cfg(windows)]
+                    Cmd::Default=>{
+                        ui.add_space(6.);
+                        ui.heading("用映廊打开哪些图片？");
+                        ui.add_space(3.);
+                        ui.label("勾选后，可在 Windows 的“打开方式”中选择映廊。");
+                        ui.horizontal(|ui|{
+                            ui.colored_label(muted,format!("已选 {} 种",self.formats.extensions.len()));
+                            if ui.link("全选").clicked(){self.formats.extensions=catalog::FORMATS.iter().map(|s|s.to_string()).collect();}
+                            if ui.link("清空").clicked(){self.formats.extensions.clear();}
+                        });
+                        let mut formats=|ui:&mut Ui,exts:&[&str]|{
+                            Grid::new(ui.id().with("types")).num_columns(4).min_col_width(92.).spacing(vec2(8.,12.)).show(ui,|ui|{
+                                for (i,&e) in exts.iter().enumerate(){
+                                    let mut on=self.formats.extensions.contains(e);
+                                    if ui.checkbox(&mut on,e.to_uppercase()).changed(){
+                                        if on{self.formats.extensions.insert(e.to_string());}
+                                        else{self.formats.extensions.remove(e);}
+                                    }
+                                    if i%4==3 {ui.end_row();}
+                                }
+                            });
+                        };
+                        ui.add_space(6.);
+                        formats(ui,&["jpg","jpeg","png","webp","gif","bmp","tif","tiff","ico","jfif"]);
+                        ui.collapsing("更多格式",|ui|formats(ui,&["pnm","ppm","qoi","tga"]));
+                        ui.separator();
+                        let any=!self.formats.extensions.is_empty();
+                        if !any{self.formats.defaults=false;}
+                        ui.add_enabled(any,Checkbox::new(&mut self.formats.defaults,"设为默认图片浏览器"));
+                        ui.label(RichText::new("将在 Windows 设置中确认默认应用。取消勾选不会替换现有默认应用。").color(muted).size(13.));
+                        ui.add_space(6.);
+                    }
                     Cmd::Info=>if let Some(i)=id{
                         let item=&self.items[i];
                         ui.label(RichText::new(name(&item.path)).size(18.).strong());
@@ -34,7 +72,13 @@ impl Gallery {
                         if ui.button("打开所在位置").clicked(){self.cmd=Some(Cmd::Reveal);}
                     },
                     Cmd::Settings=>{
-                        ui.checkbox(&mut self.opts.meta,"在照片墙显示序号、地点和时间");
+                        ui.horizontal(|ui|{
+                            ui.label("界面");
+                            for t in Theme::ALL{ui.selectable_value(&mut self.opts.theme,t,t.label());}
+                        });
+                        #[cfg(windows)]
+                        if ui.button("图片格式关联和默认应用…").clicked(){settings_cmd=Some(Cmd::Default);finish=true;}
+                        ui.checkbox(&mut self.opts.meta,"在照片墙显示地点和时间");
                         ui.checkbox(&mut self.opts.remember,"下次启动时打开上次的文件夹");
                         ui.checkbox(&mut self.opts.recursive,"包含子文件夹（重新扫描后生效）");
                         ui.checkbox(&mut self.opts.cycle,"循环浏览");
@@ -43,14 +87,14 @@ impl Gallery {
                             ui.radio_value(&mut self.opts.wheel,wheel::Action::Zoom,"缩放图片");
                             ui.radio_value(&mut self.opts.wheel,wheel::Action::Navigate,"切换上 / 下一张");
                         });
-                        ui.label(RichText::new("Ctrl + 滚轮始终缩放当前图片或照片墙").size(13.).color(MUTED));
+                        ui.label(RichText::new("Ctrl + 滚轮始终缩放当前图片或照片墙").size(13.).color(muted));
                         ui.add(Slider::new(&mut self.opts.delay,1..=60).text("幻灯片间隔（秒）"));
                         ui.add(Slider::new(&mut self.opts.size,wall::MIN..=wall::MAX).text("墙面列宽"));
                         ui.label("只在本机读取 EXIF。没有拍摄时间时使用修改时间。");
                         if ui.button("保存并重新扫描").clicked(){refresh=true;finish=true;}
                     }
                     Cmd::Help=>{
-                        ui.heading("映廊  LumaWall    1.1");
+                        ui.heading(concat!("映廊  LumaWall    ",env!("CARGO_PKG_VERSION")));
                         ui.label("单击照片进入大图，右键打开图片工具。用 Ctrl + 滚轮调整照片墙大小。");
                         ui.label("← / →   切换照片     滚轮缩放或翻页     拖动平移\n双击 / F11   全屏     空格   幻灯片     Esc   返回\nCtrl + 单击   多选     Shift   连选     Ctrl + A   全选\nI   图片信息     T   置顶     F5   重新扫描\nCtrl + S   另存为     Ctrl + E   修改尺寸\nCtrl + Alt + P   裁剪     Ctrl + P   高级打印");
                         ui.separator();
@@ -69,7 +113,7 @@ impl Gallery {
                     }
                     Cmd::Edit(_)|Cmd::Batch(_)=>{
                         if let Some(edit)=&mut self.edit{
-                            if edit.batch{ui.colored_label(ACCENT,format!("已选 {} 张  ·  导出副本，跳过重名文件",edit.files.len()));}
+                            if edit.batch{ui.colored_label(self.opts.theme.accent(),format!("已选 {} 张  ·  导出副本，跳过重名文件",edit.files.len()));}
                             else{ui.label(name(&edit.files[0]));}
                             let item=id.and_then(|i|self.items.get(i));
                             controls(ui,edit,item);
@@ -86,7 +130,7 @@ impl Gallery {
                                     });
                                     if edit.format==1{ui.add(Slider::new(&mut edit.quality,1..=100).text("质量"));}
                                 });
-                                ui.label(RichText::new("另存为静态图片，不保留原始 EXIF，不覆盖已有文件。").size(13.).color(MUTED));
+                                ui.label(RichText::new("另存为静态图片，不保留原始 EXIF，不覆盖已有文件。").size(13.).color(muted));
                             }
                         }
                     }
@@ -95,6 +139,17 @@ impl Gallery {
             });
                 ui.separator();
                 ui.horizontal(|ui|{
+                    #[cfg(windows)]
+                    if c==Cmd::Default{
+                        if ui::primary(ui,if self.formats.defaults{"保存并打开默认应用"}else{"保存关联"}).clicked(){
+                            match self.formats.apply(){
+                                Ok(())=>{self.notify("已保存图片格式关联");finish=true;}
+                                Err(e)=>self.notify(e.to_string())
+                            }
+                        }
+                        if ui.button("暂不设置").clicked(){finish=true;}
+                        return;
+                    }
                     if let Some(ed)=&self.edit{
                         let label=if ed.batch{"选择输出目录并开始"}else{match ed.op{Op::Rename=>"确认重命名",Op::Print=>if cfg!(windows){"打开打印对话框"}else{"发送至默认打印机"},_=>"另存为…"}};
                         if ui::primary(ui,label).clicked(){submit=true;}
@@ -112,6 +167,13 @@ impl Gallery {
             }
         }
         if finish || !open || ctx.input(|i| i.key_pressed(Key::Escape)) {
+            #[cfg(windows)]
+            if c == Cmd::Default {
+                associations::skip();
+            }
+            if settings_cmd.is_some() {
+                self.cmd = settings_cmd;
+            }
             self.opts.save();
             self.dialog = None;
             self.edit = None;
@@ -391,7 +453,11 @@ fn preview(
             rect.min + scale * vec2(x as _, y as _),
             scale * vec2(a as _, b as _),
         );
-        ui.painter()
-            .rect_stroke(roi, 0, Stroke::new(2_f32, ACCENT), StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            roi,
+            0,
+            Stroke::new(2_f32, Color32::LIGHT_BLUE),
+            StrokeKind::Inside,
+        );
     }
 }

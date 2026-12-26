@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>映廊 · 界面预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f0f1f2;color:#22282c;font:15px/1.55 system-ui,"Microsoft YaHei UI",sans-serif}
+main{max-width:1236px;padding:24px 28px;margin:auto}
+header,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:14px}
+h1{font-size:21px;letter-spacing:-.02em;margin:0 0 4px}
+p{margin:0;color:#5d6469}
+nav{gap:3px;background:#e2e5e7;border-radius:12px;padding:4px}
+button{border:none;color:inherit;font:inherit;background:transparent;padding:6px 16px;border-radius:9px;cursor:pointer}
+button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #0002}
+img{width:100%;height:auto;display:block;border-radius:12px;box-shadow:0 6px 28px #1112;outline:1px solid #1111}
+footer{margin-top:16px;font-size:13px;color:#64676c}
+@media(max-width:800px){main{padding:15px}button{padding:5px 9px;font-size:14px}}
+</style>
+<main>
+<header>
+<div><h1>映廊 · 界面预览</h1><p id="caption" aria-live="polite"></p></div>
+<nav aria-label="切换预览">
+<button data-id="paper">留白</button><button data-id="dark">暗房</button><button data-id="edge">无界</button><button data-id="viewer">看图</button><button data-id="formats">格式关联</button>
+</nav>
+</header>
+<img id="shot" width="1180" height="734" src="paper.png" alt="映廊界面">
+<footer>用左右方向键对比预览。打开映廊后，点击右上角的太阳图标切换界面。</footer>
+</main>
+<script>
+const items=Array.from(document.querySelectorAll('button'));
+const labels=['浅色画布，地点和时间排在照片下方。','深色画布，地点和时间叠在照片底部。','窄间距，鼠标移到照片上才显示信息。','顶部工具栏可选择滚轮翻页或缩放。','常用格式默认勾选，可单独取消或清空。'];
+let active=0;
+function show(i){
+ active=(i+items.length)%items.length;
+ items.forEach((b,j)=>b.setAttribute('aria-pressed',j===active));
+ const current=items[active];
+ document.querySelector('#shot').src=current.dataset.id+'.png';
+ document.querySelector('#shot').alt=current.textContent+'预览';
+ document.querySelector('#caption').textContent=labels[active];
+}
+items.forEach((b,i)=>b.onclick=()=>show(i));
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(active+1);if(e.key==='ArrowLeft')show(active-1)});
+show(0);
+</script>
+</html>

@@ -1,12 +1,11 @@
 use eframe::egui::{Rect, pos2, vec2};
 
-const GAP: f32 = 9.;
 pub const MIN: f32 = 140.;
 pub const MAX: f32 = 460.;
 
-fn columns(width: f32, target: f32, paired: bool) -> usize {
-    let n = (width + GAP) / (target + GAP);
-    if paired && width >= 2. * MIN + GAP {
+fn columns(width: f32, target: f32, paired: bool, gap: f32) -> usize {
+    let n = (width + gap) / (target + gap);
+    if paired && width >= 2. * MIN + gap {
         ((n / 2.).round().max(1.) as usize) * 2
     } else {
         n.round().max(1.) as usize
@@ -20,21 +19,29 @@ pub struct Wall {
     width: f32,
     target: f32,
     paired: bool,
+    spacing: Option<(f32, f32)>,
 }
 impl Wall {
+    pub fn configure(&mut self, gap: f32, caption: f32) {
+        if self.spacing != Some((gap, caption)) {
+            self.clear();
+            self.spacing = Some((gap, caption));
+        }
+    }
     pub fn clear(&mut self) {
         self.rects.clear()
     }
 
     pub fn resize(&self, steps: i32) -> f32 {
-        let n = columns(self.width, self.target, self.paired) as i32;
-        let stride = if self.paired && self.width >= 2. * MIN + GAP {
+        let gap = self.spacing.unwrap_or((9., 0.)).0;
+        let n = columns(self.width, self.target, self.paired, gap) as i32;
+        let stride = if self.paired && self.width >= 2. * MIN + gap {
             2
         } else {
             1
         };
         let count = (n - steps * stride).max(stride);
-        let target = ((self.width + GAP) / count as f32 - GAP).clamp(MIN, MAX);
+        let target = ((self.width + gap) / count as f32 - gap).clamp(MIN, MAX);
         if steps > 0 {
             target.max(self.target)
         } else {
@@ -56,8 +63,9 @@ impl Wall {
         self.width = width;
         self.target = target;
         self.paired = sizes.clone().all(|(w, h)| w > h && h > 0);
-        let cols = columns(width, target, self.paired);
-        let unit = (width + GAP) / cols as f32;
+        let (gap, caption) = self.spacing.unwrap_or((9., 0.));
+        let cols = columns(width, target, self.paired, gap);
+        let unit = (width + gap) / cols as f32;
         let mut levels = vec![0f32; cols];
         self.rects.clear();
         // A two-column tile can bridge a lower neighbor. Keep a bounded list
@@ -65,7 +73,7 @@ impl Wall {
         let mut gaps: Vec<(usize, f32, f32)> = Vec::new();
         for (w, h) in sizes {
             let span = if w > h && h > 0 && cols > 1 { 2 } else { 1 };
-            let tw = unit * span as f32 - GAP;
+            let tw = unit * span as f32 - gap;
             let th = if w == 0 || h == 0 {
                 tw
             } else {
@@ -74,14 +82,14 @@ impl Wall {
             if span == 1 {
                 if let Some(k) = gaps
                     .iter()
-                    .position(|&(_, top, bottom)| bottom - top >= th + GAP)
+                    .position(|&(_, top, bottom)| bottom - top >= th + caption + gap)
                 {
                     let (col, top, bottom) = gaps[k];
                     self.rects.push(Rect::from_min_size(
                         pos2(col as f32 * unit, top),
                         vec2(tw, th),
                     ));
-                    gaps[k].1 += th + GAP;
+                    gaps[k].1 += th + caption + gap;
                     if bottom - gaps[k].1 < unit {
                         gaps.remove(k);
                     }
@@ -104,14 +112,14 @@ impl Wall {
                     }
                     gaps.push((i, levels[i], top));
                 }
-                levels[i] = top + th + GAP;
+                levels[i] = top + th + caption + gap;
             }
             self.rects.push(Rect::from_min_size(
                 pos2(col as f32 * unit, top),
                 vec2(tw, th),
             ));
         }
-        self.height = (levels.into_iter().fold(0., f32::max) - GAP).max(0.);
+        self.height = (levels.into_iter().fold(0., f32::max) - gap).max(0.);
     }
 }
 

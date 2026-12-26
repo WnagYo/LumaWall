@@ -12,6 +12,14 @@
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/WnagYo/LumaWall"/>
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER"/>
     <UIRef Id="WixUI_InstallDir"/>
+    <CustomAction Id="ShowFormats" FileKey="Viewer" ExeCommand="--associations" Execute="immediate" Return="asyncNoWait" Impersonate="yes"/>
+    <CustomAction Id="CleanFormats" FileKey="Viewer" ExeCommand="--unregister" Execute="deferred" Return="ignore" Impersonate="yes"/>
+    <UI>
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="ShowFormats" Order="1">NOT Installed AND NOT REMOVE</Publish>
+    </UI>
+    <InstallExecuteSequence>
+      <Custom Action="CleanFormats" Before="RemoveFiles">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</Custom>
+    </InstallExecuteSequence>
     <WixVariable Id="WixUILicenseRtf" Value="$(var.BuildDir)\license.rtf"/>
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="LocalAppDataFolder">
@@ -19,6 +27,10 @@
           <Directory Id="INSTALLFOLDER" Name="LumaWall">
             <Component Id="App" Guid="2B4A19CC-D19A-4B9B-8E2F-417B719CECDA" Win64="yes">
               <RegistryValue Root="HKCU" Key="Software\LumaWall" Name="InstallPath" Value="[INSTALLFOLDER]" Type="string" KeyPath="yes"/>
+              <RegistryValue Root="HKCU" Key="Software\LumaWall" Name="PromptOnLaunch" Value="1" Type="integer"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image\shell\open\command" Value="&quot;[#Viewer]&quot; &quot;%1&quot;" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image" Value="映廊图片" Type="string"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\LumaWall.Image\DefaultIcon" Value="&quot;[#Viewer]&quot;,0" Type="string"/>
               <File Id="Viewer" Name="LumaWall.exe" Source="target\release\lumawall.exe"/>
               <File Id="License" Source="LICENSE"/>
               <File Id="Notice" Source="NOTICE.md"/>

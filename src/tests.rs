@@ -198,3 +198,47 @@ fn viewer_and_wall_wheel_routing() {
     assert!(app.zoom > 0.);
     assert_eq!(app.current, Some(1));
 }
+
+#[test]
+fn direct_file_open_uses_saved_wheel_and_finds_neighbors() {
+    let dir = Directory::new();
+    for n in [1, 2, 10] {
+        let path = dir.0.join(format!("图片 {n}.jpg"));
+        DynamicImage::new_rgb8(140, 80).save(path).unwrap();
+    }
+    let ctx = Context::default();
+    let opts: Options = serde_json::from_str(r#"{"wheel":"Navigate"}"#).unwrap();
+    let mut app = Gallery::start(&ctx, opts, dir.0.join("图片 2.jpg"));
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while app.loading.is_some() {
+        app.poll(&ctx);
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert_eq!(app.current, Some(0));
+    assert_eq!(app.order.len(), 3);
+    let run = |app: &mut Gallery, delta: f32| {
+        let mut events = vec![Event::PointerMoved(pos2(450., 230.))];
+        if delta != 0. {
+            events.push(Event::MouseWheel {
+                unit: MouseWheelUnit::Line,
+                delta: vec2(0., delta),
+                modifiers: Modifiers::default(),
+            });
+        }
+        let input = RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(980., 610.))),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            CentralPanel::default().show(ctx, |ui| app.viewer(ui));
+        });
+    };
+    run(&mut app, 0.);
+    run(&mut app, -1.);
+    assert_eq!(name(&app.items[app.current.unwrap()].path), "图片 10.jpg");
+    run(&mut app, 1.);
+    assert_eq!(name(&app.items[app.current.unwrap()].path), "图片 2.jpg");
+    assert_eq!(app.zoom, 0.);
+}
