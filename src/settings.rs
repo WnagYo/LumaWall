@@ -11,6 +11,7 @@ pub enum Page {
     #[cfg(windows)]
     Types,
     Shortcuts,
+    Screen,
 }
 
 impl Page {
@@ -21,6 +22,7 @@ impl Page {
             Self::Viewer => (Icon::Image, tr("看图与播放", "Viewer")),
             #[cfg(windows)]
             Self::Types => (Icon::Folder, tr("文件关联", "File types")),
+            Self::Screen => (Icon::Monitor, tr("显示与性能", "Display")),
             Self::Shortcuts => (Icon::Info, tr("快捷键", "Shortcuts")),
         }
     }
@@ -311,6 +313,105 @@ impl LayoutBox {
             ),
             &mut opts.remember,
         );
+    }
+    fn screen(&self, ui: &mut Ui, app: &mut Gallery) {
+        let d = &mut app.opts.display;
+        self.row(ui, 91., tr("打开图片时", "Initial view"), "");
+        let r = centered(self.end(91.) - vec2(78., 0.), 156., 34.);
+        let modes = [
+            (Scale::Fit, tr("适应窗口", "Fit window")),
+            (Scale::Small, tr("小图不放大", "Shrink only")),
+            (Scale::Actual, tr("原始大小", "Actual size")),
+            (Scale::Width, tr("适应宽度", "Fit width")),
+        ];
+        let b = click(ui, r, "scale-policy");
+        let painter = ui.painter().clone();
+        let p = &painter;
+        p.rect_filled(r, 8, self.quiet);
+        text(
+            p,
+            r.left_center() + vec2(12., 0.),
+            modes.iter().find(|m| m.0 == d.scale).unwrap().1,
+            13.5,
+            self.t.fg(),
+        );
+        draw(
+            p,
+            centered(r.right_center() - vec2(18., 0.), 16., 16.),
+            Icon::Down,
+            self.t.muted(),
+        );
+        let mut child = ui.new_child(UiBuilder::new().max_rect(r));
+        controls::popup(&mut child, &b, |ui| {
+            for (m, name) in modes {
+                if ui.selectable_value(&mut d.scale, m, name).clicked() {
+                    ui.memory_mut(|m| m.close_popup());
+                }
+            }
+        });
+        self.rule(ui, 123.);
+        self.row(ui, 156., tr("双击图片", "Double-click"), "");
+        self.tabs(
+            ui,
+            156.,
+            &mut d.double_zoom,
+            &[
+                (false, tr("切换全屏", "Full screen")),
+                (true, tr("原图 / 适应", "100% / fit")),
+            ],
+        );
+        self.rule(ui, 189.);
+        self.toggle(
+            ui,
+            221.,
+            tr("平滑缩放", "Smooth zoom"),
+            tr("以鼠标位置为中心缩放", "Zoom around the pointer."),
+            &mut d.smooth,
+        );
+        self.rule(ui, 254.);
+        self.toggle(
+            ui,
+            287.,
+            tr("全屏隐藏鼠标", "Hide cursor in full screen"),
+            tr(
+                "静止 2 秒后隐藏，移动时恢复",
+                "Hide after two seconds of inactivity.",
+            ),
+            &mut d.idle_cursor,
+        );
+        self.rule(ui, 320.);
+        self.toggle(
+            ui,
+            351.,
+            tr("缓存缩略图", "Cache thumbnails"),
+            tr(
+                "仅保存在本机，约 512 MB，关闭后停止读写",
+                "Local storage, about 512 MB. Disable to stop caching.",
+            ),
+            &mut d.disk,
+        );
+        let clear = centered(self.end(390.) - vec2(55., 0.), 110., 28.);
+        let res = click(ui, clear, "clear-cache");
+        p.rect_filled(
+            clear,
+            7,
+            if res.hovered() {
+                self.stroke
+            } else {
+                self.quiet
+            },
+        );
+        p.text(
+            clear.center(),
+            Align2::CENTER_CENTER,
+            tr("清理缓存", "Clear cache"),
+            FontId::proportional(13.),
+            self.t.accent(),
+        );
+        if res.clicked() {
+            thread::spawn(|| thumbnail::trim(&thumbnail::folder(), 0));
+            app.notify(tr("正在清理本地缩略图", "Clearing local thumbnails"));
+        }
     }
     fn viewer(&self, ui: &mut Ui, opts: &mut Options) {
         self.row(
@@ -645,6 +746,7 @@ impl Gallery {
                     Viewer,
                     #[cfg(windows)]
                     Types,
+                    Screen,
                     Shortcuts,
                 ]
                 .into_iter()
@@ -713,6 +815,7 @@ impl Gallery {
                     }
                     Wall => lay.wall(ui, &mut self.opts),
                     Viewer => lay.viewer(ui, &mut self.opts),
+                    Screen => lay.screen(ui, self),
                     #[cfg(windows)]
                     Types => lay.file_types(ui, self),
                     Shortcuts => lay.shortcuts(ui),

@@ -129,6 +129,8 @@ pub struct Preferences {
     pub auto_hide_bars: bool,
     #[serde(default)]
     pub compact: bool,
+    #[serde(default)]
+    pub display: Display,
     pub theme: Theme,
     pub wheel: wheel::Action,
     #[serde(default)]
@@ -142,6 +144,7 @@ impl Preferences {
         Self {
             theme: opts.theme,
             compact: opts.compact,
+            display: opts.display,
             autoplay: opts.autoplay,
             auto_hide_bars: opts.auto_hide_bars,
             wheel: opts.wheel,
@@ -154,6 +157,7 @@ impl Preferences {
     pub fn apply(self, opts: &mut Options) {
         opts.theme = self.theme;
         opts.compact = self.compact;
+        opts.display = self.display;
         opts.autoplay = self.autoplay;
         opts.auto_hide_bars = self.auto_hide_bars;
         opts.wheel = self.wheel;
@@ -170,6 +174,11 @@ impl Gallery {
     pub fn sync_view(&mut self, ctx: &Context) {
         let view = Preferences::of(&self.opts);
         if view != self.last_view {
+            if view.display.scale != self.last_view.display.scale {
+                self.motion.reset();
+                self.zoom = 0.;
+                self.pan = Vec2::ZERO;
+            }
             if let Err(e) = view.store(&home()) {
                 self.notify(fmt_tr!(
                     "偏好保存失败：{e}",
@@ -187,6 +196,11 @@ impl Gallery {
         } else if self.last_check.elapsed() >= Duration::from_millis(400) {
             self.last_check = Instant::now();
             if let Some(other) = Preferences::read(&home()).filter(|v| *v != view) {
+                if other.display.scale != view.display.scale {
+                    self.motion.reset();
+                    self.zoom = 0.;
+                    self.pan = Vec2::ZERO;
+                }
                 other.apply(&mut self.opts);
                 if other.autoplay != self.last_view.autoplay {
                     if let Some(p) = self
@@ -221,6 +235,10 @@ mod tests {
         let desired = Preferences {
             theme: Theme::Edge,
             compact: true,
+            display: Display {
+                scale: Scale::Small,
+                ..Default::default()
+            },
             autoplay: false,
             auto_hide_bars: false,
             wheel: wheel::Action::Navigate,

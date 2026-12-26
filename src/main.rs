@@ -9,7 +9,10 @@ mod associations;
 mod catalog;
 mod chrome;
 mod controls;
+mod display;
+mod thumbnail;
 use appearance::{Preferences, Theme};
+use display::{Display, Motion, Scale};
 mod dialogs;
 mod loader;
 mod photo;
@@ -41,6 +44,7 @@ struct Options {
     wheel: wheel::Action,
     theme: Theme,
     language: Language,
+    display: Display,
     compact: bool,
     meta: bool,
     recursive: bool,
@@ -60,6 +64,7 @@ impl Default for Options {
             wheel: wheel::Action::Zoom,
             theme: Theme::default(),
             language: Language::default(),
+            display: Display::default(),
             compact: false,
             meta: true,
             recursive: false,
@@ -129,6 +134,8 @@ struct Gallery {
     player_started: bool,
     wall: wall::Wall,
     wheel: wheel::Wheel,
+    motion: Motion,
+    direction: isize,
     zoom: f32,
     pan: Vec2,
     angle: usize,
@@ -217,6 +224,8 @@ impl Gallery {
             player_started: false,
             wall: wall::Wall::default(),
             wheel: wheel::Wheel::default(),
+            motion: Motion::default(),
+            direction: 1,
             zoom: 0.,
             pan: Vec2::ZERO,
             angle: 0,
@@ -330,6 +339,8 @@ impl Gallery {
         }
         self.player = None;
         self.player_started = false;
+        self.loader.refocus();
+        self.motion.reset();
         self.current = Some(id);
         self.zoom = 0.;
         self.pan = Vec2::ZERO;
@@ -351,12 +362,14 @@ impl Gallery {
             self.play = false;
             return;
         }
+        self.direction = n.signum();
         self.view(self.order[pos.rem_euclid(len) as usize]);
     }
     fn notify(&mut self, msg: impl Into<String>) {
         self.toast = Some((msg.into(), Instant::now()));
     }
     fn poll(&mut self, ctx: &Context) {
+        self.loader.set_disk(self.opts.display.disk);
         self.loader.poll(ctx);
         if let Some(rx) = self.loading.clone() {
             let old = self.items.len();
@@ -427,10 +440,12 @@ impl Gallery {
                 }));
             }
             Full => {
+                self.motion.last_input = ctx.input(|i| i.time);
                 self.full = !self.full;
                 ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.full));
             }
             Wall => {
+                self.loader.refocus();
                 self.reveal = self.current.is_some();
                 self.anchor = self.current.or(self.anchor);
                 self.player = None;

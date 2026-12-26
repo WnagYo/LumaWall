@@ -558,6 +558,7 @@ impl Gallery {
         self.bars.update(ui, auto_hide, photo);
         let hit = self.bars.photo_area(ui.max_rect());
         let r = if auto_hide { ui.max_rect() } else { hit };
+        let idle = self.hide_pointer(ui, hit);
         let it = &self.items[id];
         let response = ui.interact(hit, photo, Sense::click_and_drag());
         let p = ui.painter_at(r);
@@ -575,7 +576,19 @@ impl Gallery {
             size = vec2(size.y, size.x)
         }
         let fit = (r.width() / size.x).min(r.height() / size.y);
-        let zoom = if self.zoom == 0. { fit } else { self.zoom };
+        let mode = if self.motion.fitted {
+            Scale::Fit
+        } else {
+            self.opts.display.scale
+        };
+        let natural = mode.factor(size, r.size(), ui.ctx().pixels_per_point());
+        if !self.motion.positioned && self.zoom == 0. {
+            self.motion.positioned = true;
+            if mode == Scale::Width {
+                self.pan.y = ((size.y * natural - r.height()) * 0.5).max(0.);
+            }
+        }
+        let zoom = if self.zoom == 0. { natural } else { self.zoom };
         let mut turn = 0;
         if ui.is_enabled()
             && !ui.memory(|m| m.any_popup_open())
@@ -594,19 +607,33 @@ impl Gallery {
                     }
             });
             if delta != 0. {
-                self.zoom =
-                    (zoom * (delta * 0.005).exp()).clamp(fit.min(1.) * 0.1, fit.max(1.) * 24.);
                 let point = response.hover_pos().unwrap_or(r.center()) - r.center();
-                self.pan = point - (point - self.pan) * (self.zoom / zoom);
+                self.scale_by(zoom, (delta * 0.005).exp(), fit, point);
             }
             if response.double_clicked() {
-                self.cmd = Some(Full);
+                if self.opts.display.double_zoom {
+                    let actual = 1. / ui.ctx().pixels_per_point();
+                    self.motion.target = None;
+                    if (zoom - actual).abs() < 0.001 {
+                        self.motion.fitted = true;
+                        self.zoom = 0.;
+                        self.pan = Vec2::ZERO;
+                    } else {
+                        let pt = response.hover_pos().unwrap_or(r.center()) - r.center();
+                        self.pan = pt - (pt - self.pan) * (actual / zoom);
+                        self.zoom = actual;
+                    }
+                } else {
+                    self.cmd = Some(Full)
+                }
             }
         }
+        self.animate_zoom(ui.ctx());
         if response.dragged() {
             self.pan += response.drag_delta();
         }
-        let zoom = if self.zoom == 0. { fit } else { self.zoom };
+        let it = &self.items[id];
+        let zoom = if self.zoom == 0. { natural } else { self.zoom };
         let bound = (size * zoom - r.size()).max(Vec2::ZERO) * 0.5;
         self.pan = self.pan.clamp(-bound, bound);
         if !self.player_started {
@@ -624,17 +651,23 @@ impl Gallery {
         let pending = full.is_none();
         // Keep the next two directions warm for sequential viewing.
         if !pending && self.order.len() > 1 {
-            for j in [
-                (pos + 1) % self.order.len(),
-                (pos + self.order.len() - 1) % self.order.len(),
-            ] {
+            let len = self.order.len() as isize;
+            for offset in [self.direction, 2 * self.direction, -self.direction] {
+                let next = pos as isize + offset;
+                if !self.opts.cycle && !(0..len).contains(&next) {
+                    continue;
+                }
+                let j = next.rem_euclid(len) as usize;
+                if j == pos {
+                    continue;
+                }
                 let adj = &self.items[self.order[j]];
                 if u64::from(adj.w) * u64::from(adj.h) <= 15_000_000 {
                     let _ = self.loader.get(&adj.path, true);
                 }
             }
         }
-        let tex = full.or_else(|| self.loader.get(&it.path, false));
+        let tex = full.or_else(|| self.loader.preview(&it.path));
         match tex {
             Some(Ok(t)) => {
                 let rect = Rect::from_center_size(
@@ -665,7 +698,7 @@ impl Gallery {
             None => {}
         }
         let mut overlay = ui.new_child(UiBuilder::new().max_rect(r));
-        if pending {
+        if pending && self.loader.preview(&it.path).is_none() {
             overlay.put(
                 Rect::from_center_size(r.center(), Vec2::splat(36.)),
                 Spinner::new(),
@@ -675,7 +708,7 @@ impl Gallery {
 
         if let Some(mouse) = ui
             .input(|i| i.pointer.hover_pos())
-            .filter(|pt| hit.contains(*pt))
+            .filter(|pt| !idle && hit.contains(*pt))
         {
             for (x, c, which) in [
                 (r.left() + 27., Prev, Icon::Back),

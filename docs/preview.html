@@ -32,6 +32,7 @@ footer{margin-top:16px;font-size:13px;color:#64676c}
 <button data-id="formats-dark">文件关联</button>
 <button data-id="settings-dark">通用设置</button>
 <button data-id="viewer-settings">看图与播放</button>
+<button data-id="display-settings">显示与性能</button>
 <button data-id="wall-settings">照片墙设置</button>
 <button data-id="paper">留白</button>
 <button data-id="viewer">浅色单图</button>
@@ -44,7 +45,7 @@ footer{margin-top:16px;font-size:13px;color:#64676c}
 </main>
 <script>
 const items=Array.from(document.querySelectorAll('button'));
-const labels=["侧栏可收起，搜索、选择与打开文件夹放在照片墙上方。","点击左上角的侧栏按钮，给照片留出更多空间。","默认隐藏上下工具栏，图片按整个窗口适配。","移动到顶部，显示翻页、收藏和设置等操作。","移动到底部，显示缩放、旋转和滚轮选项。","关闭自动隐藏后，两栏常驻，图片在中间显示。","常用操作分组排列，快捷键靠右，删除单独放在底部。","选择图片格式或设置默认应用。语言在「通用设置」中切换。","选择外观、语言与启动方式。","可选择是否自动隐藏工具栏，设置鼠标滚轮和播放方式。","调整列宽、照片信息和子文件夹。","地点和时间排在照片下方。","浅色模式下的单图浏览。","窄间距，鼠标移到照片上显示信息。","Switch languages in Settings → General → Language."];
+const labels=["侧栏可收起，搜索、选择与打开文件夹放在照片墙上方。","点击左上角的侧栏按钮，给照片留出更多空间。","默认隐藏上下工具栏，图片按整个窗口适配。","移动到顶部，显示翻页、收藏和设置等操作。","移动到底部，显示缩放、旋转和滚轮选项。","关闭自动隐藏后，两栏常驻，图片在中间显示。","常用操作分组排列，快捷键靠右，删除单独放在底部。","选择图片格式或设置默认应用。语言在「通用设置」中切换。","选择外观、语言与启动方式。","可选择是否自动隐藏工具栏，设置鼠标滚轮和播放方式。","指定图片显示大小、双击操作、缩放和本地缓存。","调整列宽、照片信息和子文件夹。","地点和时间排在照片下方。","浅色模式下的单图浏览。","窄间距，鼠标移到照片上显示信息。","Switch languages in Settings → General → Language."];
 let active=0;
 function show(i){
  active=(i+items.length)%items.length;

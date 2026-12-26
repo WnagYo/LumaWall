@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)
 
-用 Rust 和 egui 构建的本地图片浏览器。打开文件夹，照片按各自的宽高比排列，显示地点和拍摄时间。双击大图进入全屏。
+用 Rust 和 egui 构建的本地图片浏览器。打开文件夹，照片按各自的宽高比排列，显示地点和拍摄时间。默认双击大图进入全屏。
 
 [下载桌面版](https://github.com/WnagYo/LumaWall/releases/latest) · [查看构建](https://github.com/WnagYo/LumaWall/actions)
 
@@ -25,6 +25,12 @@
 ## 设置预览
 
 [通用设置（浅色）](https://github.com/WnagYo/LumaWall/blob/main/docs/settings.png) · [通用设置（深色）](https://github.com/WnagYo/LumaWall/blob/main/docs/settings-dark.png) · [照片墙](https://github.com/WnagYo/LumaWall/blob/main/docs/wall-settings.png) · [看图与播放](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings.png) · [文件关联](https://github.com/WnagYo/LumaWall/blob/main/docs/formats.png)
+
+## 显示与性能
+
+[设置 → 显示与性能](https://github.com/WnagYo/LumaWall/blob/main/docs/display-settings.png) 可选适应窗口、小图不放大、原始大小、适应宽度。长图选择适应宽度时从顶部开始看。默认双击切换全屏，也可改为 100% 与适应窗口切换。支持以鼠标为中心平滑缩放，全屏静止两秒后隐藏鼠标。
+
+快速翻页时按方向优先预读，丢弃队列中的旧请求。默认在本机应用数据目录的 `thumbs-v1` 下缓存缩略图，按路径、大小与修改时间识别更新。定期按约 512 MB 清理。原图删除后缩略图可能仍在本机，可关闭缓存并点击「清理缓存」。
 
 ## 快速上手
 

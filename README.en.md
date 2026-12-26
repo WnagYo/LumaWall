@@ -10,6 +10,12 @@ On wider windows, use the sidebar for favorites, batch tools, slideshows and set
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Display and performance
+
+In [Settings → Display](https://github.com/WnagYo/LumaWall/blob/main/docs/display-settings-en.png), choose Fit window, Shrink only, Actual size or Fit width. Fit width starts tall images at the top. Double-click toggles full screen by default, or switch to 100% / fit. Smooth pointer-centered zoom and cursor hiding after two seconds of full-screen inactivity are optional.
+
+Paging prioritizes nearby photos in the direction of travel and discards stale queued requests. LumaWall caches thumbnails locally under `thumbs-v1` in its app data directory, keyed by path, size and modification time. The cache is periodically trimmed to about 512 MB. Previews may outlive deleted originals. Disable caching and use **Clear cache** to remove them.
+
 ## Get started
 
 - **Windows x64** — Download the MSI ending in `-en.msi` for an English setup wizard, or the other MSI for Simplified Chinese. Both install the same bilingual app for the current user. The ZIP is portable. The Windows packages are unsigned.

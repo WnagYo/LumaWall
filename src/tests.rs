@@ -462,6 +462,15 @@ fn settings_at_minimum_window_size() {
     assert!(!app.opts.auto_hide_bars);
     click(&mut app, 696., 389.);
     assert!(!app.opts.autoplay);
+    let display_y = if cfg!(windows) { 286. } else { 243. };
+    click(&mut app, 80., display_y);
+    assert_eq!(app.page, Page::Screen);
+    click(&mut app, 660., 171.);
+    assert!(app.opts.display.double_zoom);
+    click(&mut app, 690., 236.);
+    assert!(!app.opts.display.smooth);
+    click(&mut app, 690., 366.);
+    assert!(!app.opts.display.disk);
     click(&mut app, 100., 158.);
     assert_eq!(app.page, Page::Wall);
     click(&mut app, 696., 286.);
@@ -660,4 +669,24 @@ fn viewer_auto_hide_tracks_edges_menus_and_dragging() {
     app.opts.auto_hide_bars = true;
     assert_eq!(frame(&mut app, moved(bottom)), (false, true));
     assert_eq!(app.pan.y, 33.);
+}
+
+#[test]
+fn smooth_zoom_preserves_pointer_and_resets_on_page_change() {
+    let dir = Directory::new();
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    let pt = vec2(70., 23.);
+    app.scale_by(1., 2., 1., pt);
+    app.animate_zoom(&ctx);
+    assert!(app.zoom > 1. && app.zoom < 2.);
+    assert!(((pt - app.pan) / app.zoom - pt).length() < 0.01);
+    for _ in 0..80 {
+        app.animate_zoom(&ctx);
+    }
+    assert_eq!(app.zoom, 2.);
+    app.scale_by(2., 1.25, 1., pt);
+    app.view(0);
+    assert!(app.motion.target.is_none());
+    assert_eq!(app.pan, Vec2::ZERO);
 }

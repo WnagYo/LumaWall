@@ -770,7 +770,8 @@ impl Gallery {
         if b.tool(center - 98., y, Icon::Minus, tr("缩小", "Zoom out"), false)
             .clicked()
         {
-            self.zoom = (zoom / 1.25).max(fit.min(1.) * 0.1)
+            self.scale_by(zoom, 0.8, fit, Vec2::ZERO);
+            ui.ctx().request_repaint();
         }
         let pct = centered(center - 47., y, 66., 32.);
         let res = ui
@@ -788,12 +789,14 @@ impl Gallery {
             t.fg(),
         );
         if res.clicked() {
+            self.motion.target = None;
             self.zoom = 1. / ppp;
         }
         if b.tool(center + 4., y, Icon::Plus, tr("放大", "Zoom in"), false)
             .clicked()
         {
-            self.zoom = (zoom * 1.25).min(fit.max(1.) * 24.)
+            self.scale_by(zoom, 1.25, fit, Vec2::ZERO);
+            ui.ctx().request_repaint();
         }
         p.vline(
             center + 31.,
@@ -805,10 +808,12 @@ impl Gallery {
             y,
             Icon::Fit,
             tr("适应窗口", "Fit to window"),
-            self.zoom == 0.,
+            (zoom - fit).abs() < 0.0001,
         )
         .clicked()
         {
+            self.motion.target = None;
+            self.motion.fitted = true;
             self.zoom = 0.;
             self.pan = Vec2::ZERO;
         }
@@ -822,6 +827,8 @@ impl Gallery {
         .clicked()
         {
             self.angle = (self.angle + 1) % 4;
+            self.motion.reset();
+            self.pan = Vec2::ZERO;
             self.zoom = 0.;
         }
         if b.tool(
