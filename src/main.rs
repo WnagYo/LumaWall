@@ -1,0 +1,545 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod catalog;
+mod dialogs;
+mod loader;
+mod photo;
+mod system;
+mod ui;
+use catalog::{Item, home, name};
+use crossbeam_channel::{Receiver, unbounded};
+use eframe::egui::*;
+use photo::{Edit, Op, Res};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashSet,
+    fs,
+    path::PathBuf,
+    thread,
+    time::{Duration, Instant},
+};
+
+const BG: Color32 = Color32::from_rgb(16, 14, 30);
+const PANEL: Color32 = Color32::from_rgb(27, 24, 46);
+const ACCENT: Color32 = Color32::from_rgb(174, 161, 255);
+const MUTED: Color32 = Color32::from_rgb(177, 173, 202);
+const WHITE: Color32 = Color32::from_rgb(248, 246, 255);
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
+struct Options {
+    folder: PathBuf,
+    stars: HashSet<PathBuf>,
+    size: f32,
+    meta: bool,
+    recursive: bool,
+    delay: u32,
+    cycle: bool,
+    remember: bool,
+    sort: usize,
+}
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            folder: catalog::examples(),
+            stars: HashSet::new(),
+            size: 206.,
+            meta: true,
+            recursive: false,
+            delay: 4,
+            cycle: true,
+            remember: true,
+            sort: 0,
+        }
+    }
+}
+impl Options {
+    fn save(&self) {
+        if let Ok(data) = serde_json::to_vec_pretty(self) {
+            let _ = fs::write(home().join("settings.json"), data);
+        }
+    }
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Cmd {
+    Open,
+    Folder,
+    Wall,
+    Star,
+    Settings,
+    Help,
+    Info,
+    Delete,
+    Copy,
+    Other,
+    Reveal,
+    Top,
+    Full,
+    Play,
+    Prev,
+    Next,
+    Wallpaper,
+    Default,
+    SystemPrint,
+    Edit(Op),
+    Batch(Op),
+    Refresh,
+    Demo,
+    Close,
+}
+struct Gallery {
+    opts: Options,
+    items: Vec<Item>,
+    order: Vec<usize>,
+    selected: HashSet<usize>,
+    current: Option<usize>,
+    anchor: Option<usize>,
+    starred: bool,
+    search: String,
+    loading: Option<Receiver<Vec<Item>>>,
+    wanted: Option<PathBuf>,
+    album: u64,
+    loader: loader::Loader,
+    zoom: f32,
+    pan: Vec2,
+    angle: usize,
+    top: bool,
+    full: bool,
+    play: bool,
+    tick: Instant,
+    cmd: Option<Cmd>,
+    dialog: Option<Cmd>,
+    edit: Option<Edit>,
+    preview: Option<(String, TextureHandle)>,
+    job: Option<Receiver<(usize, usize, String)>>,
+    progress: String,
+    toast: Option<(String, Instant)>,
+    select_mode: bool,
+    clipboard: Option<arboard::Clipboard>,
+    reveal: bool,
+}
+impl Gallery {
+    fn new(ctx: &Context) -> Self {
+        ui::style(ctx);
+        let _ = fs::create_dir_all(home());
+        let mut opts: Options = fs::read(home().join("settings.json"))
+            .ok()
+            .and_then(|v| serde_json::from_slice(&v).ok())
+            .unwrap_or_default();
+        opts.sort = opts.sort.min(3);
+        let path = std::env::args_os()
+            .nth(1)
+            .map(PathBuf::from)
+            .filter(|p| p.exists())
+            .map(|p| std::path::absolute(&p).unwrap_or(p))
+            .unwrap_or_else(|| {
+                if opts.remember && opts.folder.is_dir() {
+                    opts.folder.clone()
+                } else {
+                    catalog::examples()
+                }
+            });
+        let mut app = Self {
+            opts,
+            items: vec![],
+            order: vec![],
+            selected: HashSet::new(),
+            current: None,
+            anchor: None,
+            starred: false,
+            search: String::new(),
+            loading: None,
+            wanted: None,
+            album: 0,
+            loader: loader::Loader::new(ctx),
+            zoom: 0.,
+            pan: Vec2::ZERO,
+            angle: 0,
+            top: false,
+            full: false,
+            play: false,
+            tick: Instant::now(),
+            cmd: None,
+            dialog: None,
+            edit: None,
+            preview: None,
+            job: None,
+            progress: String::new(),
+            toast: None,
+            select_mode: false,
+            clipboard: None,
+            reveal: false,
+        };
+        app.load(ctx, path);
+        app
+    }
+    fn load(&mut self, ctx: &Context, path: PathBuf) {
+        let (tx, rx) = unbounded();
+        self.loading = Some(rx);
+        self.items.clear();
+        self.order.clear();
+        self.current = None;
+        self.selected.clear();
+        self.anchor = None;
+        self.search.clear();
+        self.starred = false;
+        self.loader.reset();
+        self.play = false;
+        self.select_mode = false;
+        self.album += 1;
+        self.wanted = path.is_file().then_some(path.clone());
+        let root = if self.wanted.is_some() {
+            path.parent().unwrap_or(&path).to_owned()
+        } else {
+            path
+        };
+        self.opts.folder = root.clone();
+        let recursive = self.opts.recursive;
+        let first = self.wanted.clone();
+        let ctx = ctx.clone();
+        thread::spawn(move || {
+            if root == catalog::examples() {
+                let _ = catalog::samples();
+            }
+            if let Some(p) = first.clone() {
+                if tx.send(vec![Item::load(p)]).is_err() {
+                    return;
+                }
+                ctx.request_repaint();
+            }
+            let files = catalog::scan(&root, recursive);
+            for chunk in files.chunks(40) {
+                let v = chunk
+                    .iter()
+                    .filter(|p| Some(*p) != first.as_ref())
+                    .cloned()
+                    .map(Item::load)
+                    .collect();
+                if tx.send(v).is_err() {
+                    break;
+                }
+                ctx.request_repaint();
+            }
+        });
+    }
+    fn filter(&mut self) {
+        let q = self.search.trim().to_lowercase();
+        let items = &self.items;
+        self.order = (0..items.len())
+            .filter(|&i| {
+                let it = &items[i];
+                (!self.starred || self.opts.stars.contains(&it.path))
+                    && (q.is_empty()
+                        || name(&it.path).to_lowercase().contains(&q)
+                        || it.place.to_lowercase().contains(&q)
+                        || it.time.contains(&q))
+            })
+            .collect();
+        match self.opts.sort {
+            1 => self
+                .order
+                .sort_by(|&i, &j| items[j].time.cmp(&items[i].time)),
+            2 => self
+                .order
+                .sort_by(|&i, &j| items[i].time.cmp(&items[j].time)),
+            3 => self
+                .order
+                .sort_by(|&i, &j| items[i].place.cmp(&items[j].place)),
+            _ => {
+                if self.wanted.is_some() {
+                    self.order.sort_by(|&i, &j| {
+                        natord::compare(&name(&items[i].path), &name(&items[j].path))
+                    })
+                }
+            }
+        }
+    }
+    fn view(&mut self, id: usize) {
+        self.current = Some(id);
+        self.zoom = 0.;
+        self.pan = Vec2::ZERO;
+        self.angle = 0;
+        self.tick = Instant::now();
+    }
+    fn step(&mut self, n: isize) {
+        if self.order.is_empty() {
+            return;
+        }
+        let pos = self
+            .order
+            .iter()
+            .position(|v| Some(*v) == self.current)
+            .unwrap_or(0) as isize
+            + n;
+        let len = self.order.len() as isize;
+        if !self.opts.cycle && !(0..len).contains(&pos) {
+            self.play = false;
+            return;
+        }
+        self.view(self.order[pos.rem_euclid(len) as usize]);
+    }
+    fn notify(&mut self, msg: impl Into<String>) {
+        self.toast = Some((msg.into(), Instant::now()));
+    }
+    fn poll(&mut self, ctx: &Context) {
+        self.loader.poll(ctx);
+        if let Some(rx) = self.loading.clone() {
+            let old = self.items.len();
+            for _ in 0..12 {
+                match rx.try_recv() {
+                    Ok(chunk) => self.items.extend(chunk),
+                    Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                        self.loading = None;
+                        break;
+                    }
+                    Err(_) => break,
+                }
+            }
+            if self.items.len() != old {
+                if old == 0 && self.wanted.is_some() {
+                    self.view(0);
+                }
+                self.filter();
+            }
+            ctx.request_repaint_after(Duration::from_millis(40));
+        }
+        if let Some(rx) = self.job.clone() {
+            for (i, n, msg) in rx.try_iter() {
+                self.progress = format!("正在处理  {i} / {n}");
+                if i == n {
+                    self.job = None;
+                    self.notify(msg);
+                }
+            }
+            ctx.request_repaint_after(Duration::from_millis(70));
+        }
+        if self.play && self.dialog.is_none() {
+            if self.tick.elapsed().as_secs() >= self.opts.delay as u64 {
+                self.step(1)
+            }
+            ctx.request_repaint_after(Duration::from_millis(120));
+        }
+    }
+    fn action(&mut self, ctx: &Context, c: Cmd) -> Res<()> {
+        use Cmd::*;
+        match c {
+            Open => {
+                if let Some(p) = pick().pick_file() {
+                    self.load(ctx, p)
+                }
+            }
+            Folder => {
+                if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                    self.load(ctx, p)
+                }
+            }
+            Demo => self.load(ctx, catalog::examples()),
+            Refresh => self.load(ctx, self.opts.folder.clone()),
+            Top => {
+                self.top = !self.top;
+                ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.top {
+                    WindowLevel::AlwaysOnTop
+                } else {
+                    WindowLevel::Normal
+                }));
+            }
+            Full => {
+                self.full = !self.full;
+                ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.full));
+            }
+            Wall => {
+                self.reveal = self.current.is_some();
+                self.anchor = self.current.or(self.anchor);
+                self.current = None;
+                self.play = false;
+                self.filter();
+            }
+            Close => {
+                if self.dialog.is_some() {
+                    self.dialog = None;
+                    self.edit = None;
+                    self.preview = None
+                } else if self.full {
+                    self.action(ctx, Full)?
+                } else if self.current.is_some() {
+                    self.action(ctx, Wall)?
+                } else {
+                    self.selected.clear();
+                    self.select_mode = false;
+                }
+            }
+            Settings | Help => self.dialog = Some(c),
+            Prev => self.step(-1),
+            Next => self.step(1),
+            Play => {
+                if self.current.is_none() {
+                    if let Some(&id) = self.order.first() {
+                        self.view(id)
+                    } else {
+                        return Ok(());
+                    }
+                }
+                self.play = !self.play;
+                self.tick = Instant::now();
+            }
+            #[cfg(windows)]
+            Default => system::register()?,
+            Batch(op) => {
+                if self.job.is_some() {
+                    return Err("请等待上一项任务完成".into());
+                }
+                let files: Vec<_> = if self.selected.is_empty() {
+                    pick().pick_files().unwrap_or_default()
+                } else {
+                    self.order
+                        .iter()
+                        .filter(|i| self.selected.contains(i))
+                        .map(|&i| self.items[i].path.clone())
+                        .collect()
+                };
+                if !files.is_empty() {
+                    self.edit = Some(photo::Edit::new(op, files, true, 0, 0));
+                    self.dialog = Some(c);
+                }
+            }
+            _ => {
+                let id = self
+                    .current
+                    .or(self.anchor)
+                    .ok_or("请先打开或右键选择图片")?;
+                let it = &self.items[id];
+                let p = &it.path;
+                match c {
+                    Star => {
+                        if !self.opts.stars.remove(p) {
+                            self.opts.stars.insert(p.clone());
+                        }
+                        self.opts.save();
+                        if self.current.is_none() {
+                            self.filter();
+                        }
+                    }
+                    Info | Delete => self.dialog = Some(c),
+                    Copy => {
+                        let image = photo::read(p)?.to_rgba8();
+                        let (w, h) = image.dimensions();
+                        let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+                        cb.set_image(arboard::ImageData {
+                            width: w as _,
+                            height: h as _,
+                            bytes: image.into_raw().into(),
+                        })
+                        .map_err(|e| e.to_string())?;
+                        self.clipboard = Some(cb);
+                        self.notify("已复制图片");
+                    }
+                    Other => system::other(p)?,
+                    Reveal => system::reveal(p)?,
+                    #[cfg(windows)]
+                    Wallpaper => system::wallpaper(p)?,
+                    SystemPrint => {
+                        #[cfg(windows)]
+                        system::print(p, 1., 0)?;
+                        #[cfg(not(windows))]
+                        {
+                            self.dialog = Some(Edit(Op::Print));
+                            self.edit = Some(photo::Edit::new(
+                                Op::Print,
+                                vec![p.clone()],
+                                false,
+                                it.w,
+                                it.h,
+                            ));
+                        }
+                    }
+                    Edit(op) => {
+                        if self.job.is_some() {
+                            return Err("请等待上一项任务完成".into());
+                        }
+                        let mut ed = photo::Edit::new(op, vec![p.clone()], false, it.w, it.h);
+                        if op == Op::Save && self.current.is_some() {
+                            ed.angle = self.angle;
+                        }
+                        self.edit = Some(ed);
+                        self.dialog = Some(c);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    }
+}
+fn pick() -> rfd::FileDialog {
+    rfd::FileDialog::new().add_filter("图片", catalog::FORMATS)
+}
+
+impl eframe::App for Gallery {
+    fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
+        self.poll(ctx);
+        if self.dialog.is_none() {
+            if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
+            {
+                self.load(ctx, p);
+            }
+            self.keys(ctx);
+        }
+        CentralPanel::default()
+            .frame(Frame::NONE.fill(BG).inner_margin(Margin::symmetric(18, 10)))
+            .show(ctx, |ui| {
+                if self.dialog.is_some() {
+                    ui.disable();
+                }
+                if self.current.is_some() {
+                    self.viewer(ui)
+                } else {
+                    self.wall(ui)
+                }
+            });
+        self.dialogs(ctx);
+        if let Some(c) = self.cmd.take() {
+            if let Err(e) = self.action(ctx, c) {
+                self.notify(e);
+            }
+            ctx.request_repaint();
+        }
+        if let Some((msg, t)) = &self.toast {
+            if t.elapsed().as_secs() < 6 {
+                Area::new("message".into())
+                    .interactable(false)
+                    .order(Order::Tooltip)
+                    .anchor(Align2::CENTER_BOTTOM, [0., -50.])
+                    .show(ctx, |ui| {
+                        Frame::popup(ui.style())
+                            .fill(Color32::from_rgb(65, 52, 110))
+                            .inner_margin(12)
+                            .show(ui, |ui| {
+                                ui.set_max_width(560.);
+                                ui.label(msg);
+                            });
+                    });
+                ctx.request_repaint_after(Duration::from_millis(500));
+            } else {
+                self.toast = None;
+            }
+        }
+    }
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.opts.save();
+    }
+}
+fn main() -> eframe::Result {
+    let mut viewport = ViewportBuilder::default()
+        .with_inner_size([1180., 734.])
+        .with_min_inner_size([760., 510.])
+        .with_drag_and_drop(true);
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(&include_bytes!("App.ico")[22..]) {
+        viewport = viewport.with_icon(icon);
+    }
+    eframe::run_native(
+        "映廊  ·  LumaWall",
+        eframe::NativeOptions {
+            viewport,
+            ..Default::default()
+        },
+        Box::new(|cc| Ok(Box::new(Gallery::new(&cc.egui_ctx)))),
+    )
+}
