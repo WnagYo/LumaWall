@@ -22,16 +22,31 @@
 
 下载源码后，可在浏览器中打开 `docs/preview.html`，用左右方向键对比三种外观、单图窗口和格式关联界面。
 
+## 1.10.0 · 探索照片
+
+在[设置 → 功能开关 → 探索照片](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-settings.png)中选择需要的视图。**四项均默认关闭**，升级会保留原有的照片管理设置。开启任意一项后，可从侧栏、「更多 → 探索」或 **Ctrl+J** 进入。仅显示已开启的视图，全部关闭时隐藏入口并停用快捷键。
+
+四个视图都使用当前照片列表，先搜索或筛选就能缩小范围。点开一组照片后，按 **Esc** 返回刚才的视图。
+
+| 视图 | 可以做什么 |
+| --- | --- |
+| [地图相册](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-map.png) | 滚轮缩放、拖动地图，点照片标记或地点列表看原图。没有 GPS 的照片单独列出。 |
+| [日历视图](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-cal.png) | 选择年份与月份，从日期缩略图查看当天照片，或按时间播放整月。 |
+| [年度回忆](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-year.png) | 从每个有照片的月份选一张代表作，按月播放。开启收藏或评分后，选图会考虑这些偏好。也可查看某个月或全年全部照片。 |
+| [摄影统计](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-stats.png) | 按相机、镜头、焦距、光圈、快门、ISO、时段、月份、地点、格式和分辨率查看分布。点统计条查看对应照片。百分比只计算有该项数据的照片。 |
+
+时间优先取自 EXIF，缺失时使用文件修改时间并标注数量。没有可用日期的照片不参与按年、月、日分组。地图使用 [Natural Earth 离线世界轮廓](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/)，不提供街道详情，不上传照片或坐标。示例画廊的日期和位置仅供演示。
+
 ## 1.9.0 功能开关与大图翻页
 
-在[设置 → 功能开关](https://github.com/WnagYo/LumaWall/blob/main/docs/features-settings.png)中，可分别开启「我的收藏」「我的相册」「相似图片」「评分与标记」。**四项默认关闭**，从 1.8 升级时也一样。[全部开启后的照片墙](https://github.com/WnagYo/LumaWall/blob/main/docs/enabled.png)会显示相应入口。
+在[设置 → 功能开关 → 照片管理](https://github.com/WnagYo/LumaWall/blob/main/docs/features-settings.png)中，可分别开启「我的收藏」「我的相册」「相似图片」「评分与标记」。**四项默认关闭**，从 1.8 升级时也一样。[全部开启后的照片墙](https://github.com/WnagYo/LumaWall/blob/main/docs/enabled.png)会显示相应入口。
 
 关闭某项会隐藏对应的侧栏、工具栏和菜单入口，停用相关快捷键及鼠标中键操作。已有收藏、相册、评分与标签保留在本机，重新开启即可查看。相似图片工具仍会保护之前的收藏、精选及四至五星照片。旋转、常规筛选和查找完全重复的图片可独立使用。
 
 - 从文件管理器直接打开照片时，映廊会优先读取前后相邻的文件。目录尚未读完时，翻页操作会暂存，等目标可用后执行。按时间或地点排序时，需要读完目录才能确定顺序。
 - 在「设置 → 看图与播放」选择「切换图片」。单图浏览可响应短滚轮信号，连续半格信号会合并。按住 Ctrl 滚动可缩放。鼠标在胶片栏上时，滚轮只滚动胶片栏。
 - 可在「看图与播放」或单图底部的滚轮菜单启用「翻页保留缩放和位置」。手动缩放后翻页，尽量保持倍率和画面中心的相对位置。默认关闭，返回照片墙后重置。
-- 用 `cargo build --release --locked --features preview` 构建独立预览版。预览版在 `LumaWall-Preview` 中保存自己的偏好、缓存和资料库，首次启动默认滚轮翻页。预览版仍可操作原始文件。
+- 用 `cargo build --release --locked --features preview` 构建独立预览版。预览版在 `LumaWall-Preview-1.10` 中保存自己的偏好、缓存和资料库，首次启动默认滚轮翻页。预览版仍可操作原始文件。
 
 ## 1.8.0 照片整理与智能筛选
 

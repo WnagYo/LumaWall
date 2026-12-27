@@ -471,7 +471,7 @@ impl Gallery {
                     if c==Cmd::Filter{
                         if ui.add_enabled_ui(self.desk.draft.valid(),|ui|ui::primary(ui,tr("应用筛选","Apply filters"))).inner.clicked(){
                             self.desk.filter=self.desk.draft.clone();
-                            self.current=None;self.player=None;self.play=false;self.details=false;
+                            self.explorer=None;self.current=None;self.player=None;self.play=false;self.details=false;
                             self.anchor=None;self.selected.clear();self.library.restore=None;self.filter();
                             self.timeline.jump=Some(0);
                             close=true;

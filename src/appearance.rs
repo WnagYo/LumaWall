@@ -180,7 +180,7 @@ impl Gallery {
             self.switch_collection(ctx, false);
         }
     }
-    fn features_changed(&mut self, ctx: &Context) {
+    pub(super) fn features_changed(&mut self, ctx: &Context) {
         let f = self.opts.display.features;
         // An already confirmed move must finish updating the library.
         if !self.similar.as_ref().is_some_and(|s| s.moving) {
@@ -204,6 +204,17 @@ impl Gallery {
             if self.current.is_some_and(|i| !self.order.contains(&i)) {
                 self.search.clear();
                 self.filter();
+            }
+        }
+        if !f.allows(Cmd::Explore) {
+            if self.explorer.take().is_some() {
+                self.play = false;
+                self.filter();
+            }
+        } else if self.dialog == Some(Cmd::Explore) {
+            if let Some(mut browser) = self.explorer.take() {
+                browser.refresh(self);
+                self.explorer = Some(browser);
             }
         }
         self.check_collection(ctx);

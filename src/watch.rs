@@ -122,6 +122,7 @@ impl Gallery {
         });
     }
     fn apply_changes(&mut self, mut changes: Changes) {
+        self.explorer = None;
         let current = self.current.map(|i| self.items[i].path.clone());
         let index = self
             .order

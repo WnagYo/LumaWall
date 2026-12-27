@@ -16,6 +16,7 @@ mod controls;
 mod details;
 mod display;
 mod duplicates;
+mod explore;
 mod extra;
 mod thumbnail;
 use appearance::{Preferences, Theme};
@@ -127,6 +128,7 @@ enum Cmd {
     Mark,
     Filter,
     Similar,
+    Explore,
     Updates,
     Bindings,
     Label(organize::Change),
@@ -154,12 +156,14 @@ struct Gallery {
     desk: organize::Desk,
     updates: updates::Updates,
     similar: Option<similar::Similar>,
+    explorer: Option<explore::Browser>,
     monitor: watch::Monitor,
     timeline: timeline::Navigation,
     marquee: cards::Marquee,
     last_view: Preferences,
     last_check: Instant,
     page: settings::Page,
+    feature_explore: bool,
     sample_sheet: Option<TextureHandle>,
     #[cfg(windows)]
     formats: associations::Selection,
@@ -262,12 +266,14 @@ impl Gallery {
             desk: organize::Desk::default(),
             updates: updates::Updates::default(),
             similar: None,
+            explorer: None,
             monitor: watch::Monitor::default(),
             timeline: timeline::Navigation::default(),
             marquee: cards::Marquee::default(),
             last_view: Preferences::of(&opts),
             last_check: Instant::now(),
             page: settings::Page::General,
+            feature_explore: false,
             sample_sheet: None,
             #[cfg(windows)]
             formats: associations::Selection::default(),
@@ -345,6 +351,7 @@ impl Gallery {
         self.opts.stars = self.library.stars.clone();
         self.library.last = None;
         self.library.restore = None;
+        self.explorer = None;
         self.desk = organize::Desk {
             album,
             ..Default::default()
@@ -701,6 +708,19 @@ impl Gallery {
                     self.load(ctx, p)
                 }
             }
+            Explore => {
+                if self.loading.is_some() || self.job.is_some() {
+                    return Err(
+                        tr("请等待图片读取完成", "Wait for the current task to finish").into(),
+                    );
+                }
+                self.play = false;
+                if self.explorer.is_some() {
+                    return self.action(ctx, Wall);
+                }
+                self.explorer = Some(explore::Browser::new(self));
+                self.dialog = Some(Explore);
+            }
             Mark | Albums | Filter => self.desk_start(c),
             Label(change) => self.apply_change(change),
             Updates => {
@@ -758,6 +778,12 @@ impl Gallery {
                 self.current = None;
                 self.play = false;
                 self.filter();
+                if let Some(mut browser) = self.explorer.take() {
+                    browser.refresh(self);
+                    self.explorer = Some(browser);
+                    self.dialog = Some(Explore);
+                    self.reveal = false;
+                }
             }
             Close => {
                 if self.dialog.is_some() {
@@ -1019,7 +1045,7 @@ fn main() -> eframe::Result {
     }
     eframe::run_native(
         if cfg!(feature = "preview") {
-            "LumaWall Preview"
+            concat!("LumaWall Preview ", env!("CARGO_PKG_VERSION"))
         } else {
             "LumaWall"
         },

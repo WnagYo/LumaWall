@@ -517,6 +517,18 @@ fn settings_at_minimum_window_size() {
             [true, i >= 1, i >= 2, i >= 3]
         );
     }
+    click(&mut app, 627., 54.);
+    assert!(app.feature_explore);
+    assert!(!app.opts.display.features.allows(Cmd::Explore));
+    for (i, y) in [147., 223., 299., 375.].into_iter().enumerate() {
+        click(&mut app, 690., y);
+        let f = app.opts.display.features;
+        assert_eq!(
+            [f.map, f.calendar, f.memories, f.statistics],
+            [true, i >= 1, i >= 2, i >= 3]
+        );
+        assert!(f.favorites && f.albums && f.similar && f.ratings);
+    }
     click(&mut app, 100., 143.);
     assert_eq!(app.page, Page::Wall);
     click(&mut app, 696., 253.);
@@ -1554,6 +1566,9 @@ fn feature_switches_default_off_and_preserve_records() {
         albums: true,
         ratings: true,
         similar: false,
+        calendar: true,
+        statistics: true,
+        ..Features::default()
     };
     app.opts.display.features = on;
     Preferences::of(&app.opts).store(&dir.0).unwrap();

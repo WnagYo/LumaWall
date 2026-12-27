@@ -52,6 +52,10 @@ pub enum Icon {
     Funnel,
     Label,
     Similar,
+    Compass,
+    Calendar,
+    Chart,
+    Memories,
 }
 
 // All glyphs share a 24-unit grid, optical stroke weight and round caps.
@@ -98,6 +102,36 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, c: Color32) {
     };
     use Icon::*;
     match icon {
+        Compass => {
+            circle(12., 12., 9.5);
+            line(&[
+                (16.6, 7.4),
+                (13.8, 13.8),
+                (7.4, 16.6),
+                (10.2, 10.2),
+                (16.6, 7.4),
+            ]);
+        }
+        Calendar => {
+            rect(2.5, 4.5, 19., 17., 3.);
+            line(&[(7., 2.), (7., 7.)]);
+            line(&[(17., 2.), (17., 7.)]);
+            line(&[(3., 10.), (21., 10.)]);
+            for x in [7., 12., 17.] {
+                line(&[(x, 15.), (x, 16.)]);
+            }
+        }
+        Chart => {
+            line(&[(3., 3.), (3., 21.), (21., 21.)]);
+            for (x, y) in [(8., 13.), (13., 6.), (18., 10.)] {
+                line(&[(x, y), (x, 17.)]);
+            }
+        }
+        Memories => {
+            rect(2., 5., 20., 15., 3.);
+            line(&[(10., 9.), (15., 12.5), (10., 16.), (10., 9.)]);
+            line(&[(6., 2.), (18., 2.)]);
+        }
         Funnel => {
             line(&[
                 (3., 5.),

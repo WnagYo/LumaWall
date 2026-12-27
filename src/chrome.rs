@@ -200,6 +200,12 @@ impl Gallery {
         {
             self.switch_collection(ui.ctx(), false);
         }
+        if features.allows(Cmd::Explore) {
+            cy += 43.;
+            if nav(ui, cy, Icon::Compass, tr("探索", "Explore"), false).clicked() {
+                self.cmd = Some(Cmd::Explore);
+            }
+        }
         if features.favorites {
             cy += 43.;
             if nav(
@@ -742,8 +748,16 @@ impl Gallery {
         if b.tool(
             x + 12.,
             y,
-            Icon::Grid,
-            tr("返回照片墙  Esc", "Back to gallery  Esc"),
+            if self.explorer.is_some() {
+                Icon::Compass
+            } else {
+                Icon::Grid
+            },
+            if self.explorer.is_some() {
+                tr("返回探索  Esc", "Back to Explore  Esc")
+            } else {
+                tr("返回照片墙  Esc", "Back to gallery  Esc")
+            },
             false,
         )
         .clicked()

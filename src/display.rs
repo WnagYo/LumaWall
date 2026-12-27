@@ -76,10 +76,15 @@ pub struct Features {
     pub albums: bool,
     pub similar: bool,
     pub ratings: bool,
+    pub map: bool,
+    pub calendar: bool,
+    pub memories: bool,
+    pub statistics: bool,
 }
 impl Features {
     pub fn allows(self, cmd: Cmd) -> bool {
         match cmd {
+            Cmd::Explore => self.map || self.calendar || self.memories || self.statistics,
             Cmd::Star => self.favorites,
             Cmd::Albums => self.albums,
             Cmd::Similar => self.similar,

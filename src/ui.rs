@@ -86,6 +86,7 @@ fn menu_icon(cmd: Cmd) -> Icon {
         Mark => Icon::Label,
         Filter => Icon::Funnel,
         Similar => Icon::Similar,
+        Explore => Icon::Compass,
         Updates => Icon::Save,
         Bindings => Icon::Settings,
         Compare => Icon::Compare,
@@ -226,6 +227,7 @@ pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool, features: Feat
             (tr("打开图片管理器", "Show gallery"), "", Wall),
             (tr("打开文件夹…", "Open folder…"), "Ctrl+Shift+O", Folder),
             (tr("示例画廊", "Sample gallery"), "", Demo),
+            (tr("探索", "Explore"), "Ctrl+J", Explore),
             (tr("评分与标记", "Rate & label"), "L", Mark),
             (tr("我的相册", "Albums"), "A", Albums),
             (tr("智能筛选", "Filters"), "S", Filter),
@@ -948,6 +950,7 @@ impl Gallery {
             vec![
                 (Key::O, Open),
                 (Key::D, Duplicates),
+                (Key::J, Explore),
                 (Key::P, Edit(Op::Print)),
                 (Key::M, Batch(Op::Convert)),
                 (Key::N, Batch(Op::Rename)),
@@ -967,7 +970,7 @@ impl Gallery {
                 (Key::Space, Play),
             ]
         } {
-            if key(k) {
+            if key(k) && self.opts.display.features.allows(c) {
                 self.cmd = Some(c);
                 break;
             }

@@ -27,7 +27,12 @@ pub fn home() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join(if cfg!(feature = "preview") {
-            "LumaWall-Preview"
+            concat!(
+                "LumaWall-Preview-",
+                env!("CARGO_PKG_VERSION_MAJOR"),
+                ".",
+                env!("CARGO_PKG_VERSION_MINOR")
+            )
         } else {
             "LumaWall"
         })

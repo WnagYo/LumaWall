@@ -11,6 +11,16 @@ impl Gallery {
             self.desk_ui(ctx, c);
             return;
         }
+        if c == Cmd::Explore {
+            if let Some(mut browser) = self.explorer.take() {
+                if browser.show(ctx, self) {
+                    self.explorer = Some(browser);
+                }
+            } else {
+                self.dialog = None;
+            }
+            return;
+        }
         if c == Cmd::Updates {
             self.update_dialog(ctx);
             return;
@@ -104,7 +114,9 @@ impl Gallery {
                                 ("Ctrl + E",tr("修改尺寸","Resize")),
                                 ("Ctrl + Alt + P",tr("裁剪","Crop")),
                                 ("Ctrl + P",tr("高级打印","Advanced print")),
-                            ].into_iter().chain([
+                            ].into_iter()
+                            .chain(features.allows(Cmd::Explore).then(|| ("Ctrl + J",tr("探索照片","Explore photos"))))
+                            .chain([
                                 (Cmd::Star,tr("收藏","Favorite")),
                                 (Cmd::Mark,tr("评分与标记","Rate & label")),
                                 (Cmd::Albums,tr("我的相册","Albums")),

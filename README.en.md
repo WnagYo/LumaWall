@@ -10,16 +10,31 @@ On wider windows, use the sidebar for comparison, batch tools, slideshows and se
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Explore photos in 1.10.0
+
+Choose views under [Settings → Features → Explore](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-settings-en.png). **All four are off by default** on both new installs and upgrades. Existing Organize preferences stay in place. Enable any view to open **Explore** from the sidebar, the More menu or **Ctrl+J**. Only enabled views appear. Turning them all off hides Explore and disables the shortcut.
+
+All four views follow the current list. Search or filter first to narrow the results. Open a group of photos and press **Esc** to return to the same view.
+
+| View | What you can do |
+| --- | --- |
+| [Map](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-map.png) | Scroll to zoom, drag to pan, then open a marker or place. Photos without GPS appear in a separate group. |
+| [Calendar](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-cal.png) | Pick a year and month, open a day from its thumbnail or play the month in order. |
+| [Yearbook](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-year.png) | Play one highlight per month in chronological order. Favorites and ratings influence the selection when enabled. You can also browse every photo in a month or year. |
+| [Statistics](https://github.com/WnagYo/LumaWall/blob/main/docs/explore-stats.png) | Explore camera, lens, focal length, aperture, shutter speed, ISO, time of day, month, place, format and resolution. Click a bar to view the photos. Percentages use only photos with data for that field. |
+
+Dates use EXIF capture time when available. The footer counts photos dated by file modification time. Undated photos are excluded from year, month and day groups. The offline [Natural Earth map](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/) shows land outlines without street detail. Photos and coordinates stay on your device. Sample dates and locations are illustrative.
+
 ## Feature switches and browsing large images in 1.9.0
 
-Open [Settings → Features](https://github.com/WnagYo/LumaWall/blob/main/docs/features-settings-en.png) to enable Favorites, Albums, Similar photos, or Ratings and labels independently. **All four are off by default**, including on upgrades from 1.8.
+Open [Settings → Features → Organize](https://github.com/WnagYo/LumaWall/blob/main/docs/features-settings-en.png) to enable Favorites, Albums, Similar photos, or Ratings and labels independently. **All four are off by default**, including on upgrades from 1.8.
 
 Turning a feature off hides its controls and disables its shortcuts and middle-button actions. Existing favorites, albums, ratings and tags remain in the local library. Turn the feature back on to see them. Similar photos still protects favorites, picks and four- or five-star photos. Rotation, basic filters and exact duplicate detection remain available.
 
 - When you open a file directly, LumaWall reads its immediate neighbors first. Early page turns wait for the target to become available. Sorting by date or location requires the folder scan to finish.
 - Choose **Settings → Viewer → Mouse wheel → Browse**. Short wheel inputs can start a turn, and closely spaced half ticks combine into one step. Ctrl + wheel zooms. Over the filmstrip, the wheel scrolls thumbnails.
 - Enable **Keep zoom and position** in Viewer settings or the bottom wheel menu to carry manual magnification and relative focus across photos where possible. This is off by default. Returning to the gallery resets the view.
-- Build with `cargo build --release --locked --features preview`. The preview keeps preferences, caches and library data in a separate `LumaWall-Preview` folder and defaults to wheel browsing on first launch. File operations still affect the original files.
+- Build with `cargo build --release --locked --features preview`. The preview keeps preferences, caches and library data in a separate `LumaWall-Preview-1.10` folder and defaults to wheel browsing on first launch. File operations still affect the original files.
 
 ## Organizing and filtering photos in 1.8.0
 

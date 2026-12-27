@@ -648,58 +648,117 @@ impl LayoutBox {
         }
         text(ui.painter(), self.at(y), status, 13., self.t.accent());
     }
-    fn features(&self, ui: &mut Ui, f: &mut display::Features) {
+    fn features(&self, ui: &mut Ui, f: &mut display::Features, explore: &mut bool) {
+        let tabs = Self {
+            body: Rect::from_min_max(self.body.min, self.body.max - vec2(38., 0.)),
+            ..*self
+        };
+        tabs.tabs(
+            ui,
+            39.,
+            explore,
+            &[
+                (false, tr("照片管理", "Organize")),
+                (true, tr("探索照片", "Explore")),
+            ],
+        );
         text(
             ui.painter(),
             self.at(78.),
-            tr(
-                "关闭功能会隐藏入口和快捷键，保留已有数据。",
-                "Turning a feature off hides its controls and shortcuts. Your data stays saved.",
-            ),
+            if *explore {
+                tr(
+                    "开启任意一项后，可从侧栏「探索」或按 Ctrl + J 进入。",
+                    "Enable a view to open Explore from the sidebar or with Ctrl + J.",
+                )
+            } else {
+                tr(
+                    "关闭功能会隐藏入口和快捷键，保留已有数据。",
+                    "Turning features off hides controls and shortcuts, keeping your data.",
+                )
+            },
             12.5,
             self.t.muted(),
         );
-        for (i, (icon, label, hint, on)) in [
-            (
-                Icon::Heart,
-                tr("我的收藏", "Favorites"),
-                tr(
-                    "在照片墙和看图时收藏照片",
-                    "Save favorites from the gallery or viewer.",
+        let rows = if *explore {
+            [
+                (
+                    Icon::Pin,
+                    tr("地图相册", "Map"),
+                    tr(
+                        "在离线地图上按拍摄地点浏览照片",
+                        "Browse geotagged photos on an offline map.",
+                    ),
+                    &mut f.map,
                 ),
-                &mut f.favorites,
-            ),
-            (
-                Icon::Album,
-                tr("我的相册", "Albums"),
-                tr(
-                    "把不同文件夹中的照片整理到同一相册",
-                    "Group photos across folders without copying files.",
+                (
+                    Icon::Calendar,
+                    tr("日历视图", "Calendar"),
+                    tr(
+                        "按日期查看照片，或播放整月照片",
+                        "Open a day or play a month of photos.",
+                    ),
+                    &mut f.calendar,
                 ),
-                &mut f.albums,
-            ),
-            (
-                Icon::Similar,
-                tr("相似图片", "Similar photos"),
-                tr(
-                    "在本机查找并对比相似照片",
-                    "Find and compare similar photos locally.",
+                (
+                    Icon::Memories,
+                    tr("年度回忆", "Yearbook"),
+                    tr(
+                        "每月选取一张代表照片，按时间播放",
+                        "Play a year of highlights, one photo per month.",
+                    ),
+                    &mut f.memories,
                 ),
-                &mut f.similar,
-            ),
-            (
-                Icon::Label,
-                tr("评分与标记", "Ratings and labels"),
-                tr(
-                    "使用星级、颜色、精选和文字标签筛选照片",
-                    "Rate, flag and tag photos, then filter by these labels.",
+                (
+                    Icon::Chart,
+                    tr("摄影统计", "Statistics"),
+                    tr(
+                        "按相机、镜头、拍摄参数等查看照片分布",
+                        "Explore cameras, lenses and exposure settings.",
+                    ),
+                    &mut f.statistics,
                 ),
-                &mut f.ratings,
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
+            ]
+        } else {
+            [
+                (
+                    Icon::Heart,
+                    tr("我的收藏", "Favorites"),
+                    tr(
+                        "在照片墙和看图时收藏照片",
+                        "Save favorites from the gallery or viewer.",
+                    ),
+                    &mut f.favorites,
+                ),
+                (
+                    Icon::Album,
+                    tr("我的相册", "Albums"),
+                    tr(
+                        "把不同文件夹中的照片整理到同一相册",
+                        "Group photos across folders without copying files.",
+                    ),
+                    &mut f.albums,
+                ),
+                (
+                    Icon::Similar,
+                    tr("相似图片", "Similar photos"),
+                    tr(
+                        "在本机查找并对比相似照片",
+                        "Find and compare similar photos locally.",
+                    ),
+                    &mut f.similar,
+                ),
+                (
+                    Icon::Label,
+                    tr("评分与标记", "Ratings and labels"),
+                    tr(
+                        "使用星级、颜色、精选和文字标签筛选照片",
+                        "Rate, flag and tag photos, then filter by these labels.",
+                    ),
+                    &mut f.ratings,
+                ),
+            ]
+        };
+        for (i, (icon, label, hint, on)) in rows.into_iter().enumerate() {
             let y = 132. + i as f32 * 76.;
             if i != 0 {
                 self.rule(ui, y - 38.);
@@ -1242,7 +1301,11 @@ impl Gallery {
                     }
                     Wall => lay.wall(ui, &mut self.opts),
                     Viewer => lay.viewer(ui, &mut self.opts),
-                    Features => lay.features(ui, &mut self.opts.display.features),
+                    Features => lay.features(
+                        ui,
+                        &mut self.opts.display.features,
+                        &mut self.feature_explore,
+                    ),
                     Screen => lay.screen(ui, self),
                     Tools => lay.tools(ui, &mut self.opts),
                     Storage => lay.storage(ui, self),
