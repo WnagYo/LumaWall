@@ -28,6 +28,8 @@ fn geotagged_jpeg() {
     let dms = |d, m, s| Value::Rational(vec![(d, 1).into(), (m, 1).into(), (s, 1).into()]);
     let fields = [
         (Tag::Orientation, Value::Short(vec![6])),
+        (Tag::PhotographicSensitivity, Value::Short(vec![400])),
+        (Tag::LensModel, ascii("50mm")),
         (Tag::GPSLatitudeRef, ascii("N")),
         (Tag::GPSLatitude, dms(39, 54, 27)),
         (Tag::GPSLongitudeRef, ascii("E")),
@@ -57,6 +59,8 @@ fn geotagged_jpeg() {
     bytes.extend(&jpeg.into_inner()[2..]);
     fs::write(&path, bytes).unwrap();
     let it = Item::load(path.clone());
+    assert!(it.exposure.iter().any(|(_, v)| v.contains("400")));
+    assert!(it.exposure.iter().any(|(_, v)| v == "50mm"));
     assert!(it.place.contains("北京"), "{it:?}");
     assert_eq!(it.time, "2025.05.12   18:39");
     assert_eq!(it.source, "拍摄");
@@ -336,6 +340,15 @@ fn advertised_file_types_open_and_scan() {
     for &ext in catalog::FORMATS {
         let path = dir.0.join(format!("照片.{}", ext.to_uppercase()));
         match ext {
+            "heic"|"heif"=>fs::write(&path,include_bytes!("fixtures/blue.heic")).unwrap(),
+            "avif"=>fs::write(&path,include_bytes!("fixtures/blue.avif")).unwrap(),
+            "svg"=>fs::write(&path,r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4" fill="blue"/></svg>"#).unwrap(),
+            "dng"|"arw"|"nef"|"cr2"|"cr3"|"raf"|"orf"|"rw2"=>{
+                let mut data=std::io::Cursor::new(Vec::new());
+                DynamicImage::new_rgb8(8,4).write_to(&mut data,ImageFormat::Jpeg).unwrap();
+                fs::write(&path,[b"embedded preview".as_slice(),&data.into_inner()].concat()).unwrap();
+                assert!(Item::load(path.clone()).embedded);
+            },
             "apng" => animation_fixture(&path, ext),
             "pbm" => fs::write(&path, b"P4\n8 4\n\x33\x66\x99\xff").unwrap(),
             "pgm" => fs::write(&path, [&b"P5\n8 4\n255\n"[..], &[127; 32]].concat()).unwrap(),
@@ -876,4 +889,105 @@ fn large_wall_visible_ranges_match_slow_reference() {
             }
         }
     }
+}
+
+// Minimal uncompressed Bayer DNG with a rotated, non-square sensor.
+#[test]
+fn develops_dng_without_preview() {
+    let dir = Directory::new();
+    let path = dir.0.join("sensor.dng");
+    let mut fields: [(u16, u16, u32, u32); 16] = [
+        (254, 4, 1, 0),
+        (256, 4, 1, 32),
+        (257, 4, 1, 16),
+        (258, 3, 1, 16),
+        (259, 3, 1, 1),
+        (262, 3, 1, 32803),
+        (273, 4, 1, 8 + 2 + 16 * 12 + 4),
+        (274, 3, 1, 6),
+        (277, 3, 1, 1),
+        (278, 4, 1, 16),
+        (279, 4, 1, 1024),
+        (33421, 3, 2, 0x0002_0002),
+        (33422, 1, 4, 0x0201_0100),
+        (50706, 1, 4, 0x0401),
+        (50707, 1, 4, 0x0101),
+        (50717, 4, 1, 65535),
+    ];
+    fields.sort_unstable();
+    let mut data = b"II*\0\x08\0\0\0\x10\0".to_vec();
+    for (tag, ty, count, value) in fields {
+        data.extend(tag.to_le_bytes());
+        data.extend(ty.to_le_bytes());
+        data.extend(count.to_le_bytes());
+        data.extend(value.to_le_bytes());
+    }
+    data.extend([0; 4]);
+    for i in 0..512u16 {
+        data.extend((i * 100).to_le_bytes());
+    }
+    fs::write(&path, data).unwrap();
+    let im = photo::read(&path).unwrap();
+    let item = Item::load(path);
+    assert!(!item.embedded);
+    assert_eq!(im.dimensions(), (16, 32));
+    assert_eq!(im.dimensions(), (item.w, item.h));
+    assert_ne!(im.get_pixel(3, 2), im.get_pixel(10, 22));
+}
+
+#[test]
+fn comparisons_and_details_follow_navigation() {
+    let folder = Directory::new();
+    for i in 0..3 {
+        DynamicImage::new_rgb8(120, 80)
+            .save(folder.0.join(format!("{i}.png")))
+            .unwrap();
+    }
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), folder.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.selected.extend([0, 2]);
+    app.action(&ctx, Cmd::Compare).unwrap();
+    let mut compare = app.comparison.take().unwrap();
+    assert_eq!(compare.ids, [0, 2]);
+    compare.step(&app.order, 1);
+    assert_eq!(compare.ids, [0, 1]);
+    for _ in 0..2 {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(760., 510.))),
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default().show(ctx, |ui| {
+                    assert!(compare.show(ui, &mut app));
+                });
+            },
+        );
+    }
+    app.view(0);
+    app.action(&ctx, Cmd::Info).unwrap();
+    app.action(&ctx, Cmd::Next).unwrap();
+    assert_eq!(app.current, Some(1));
+    assert!(app.details && app.dialog.is_none());
+    app.action(&ctx, Cmd::Close).unwrap();
+    assert!(!app.details && app.current == Some(1));
+}
+
+#[test]
+fn svg_alpha_and_invalid_size() {
+    let dir = Directory::new();
+    let p = dir.0.join("vector.svg");
+    fs::write(&p,r#"<svg width="16" height="8" xmlns="http://www.w3.org/2000/svg"><rect width="16" height="8" fill="red" opacity="0.5"/></svg>"#).unwrap();
+    let rgba = photo::read(&p).unwrap().get_pixel(3, 2);
+    assert_eq!(rgba[0], 255);
+    assert!((127..=128).contains(&rgba[3]));
+    fs::write(
+        &p,
+        r#"<svg width="20000" height="20000" xmlns="http://www.w3.org/2000/svg"/>"#,
+    )
+    .unwrap();
+    assert!(photo::read(&p).is_err());
 }

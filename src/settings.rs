@@ -617,7 +617,9 @@ impl LayoutBox {
             ),
             (tr("全屏", "Full screen"), "F11"),
             (tr("播放幻灯片", "Slideshow"), tr("空格", "Space")),
-            (tr("图片信息", "Photo information"), "I"),
+            (tr("图片信息侧栏", "Photo information"), "I"),
+            (tr("双图对比", "Compare photos"), "C"),
+            (tr("查找重复图片", "Find duplicates"), "Ctrl + D"),
             (tr("窗口置顶", "Always on top"), "T"),
             (tr("重新扫描", "Rescan"), "F5"),
             (tr("返回", "Back"), "Esc"),
@@ -625,7 +627,7 @@ impl LayoutBox {
         .into_iter()
         .enumerate()
         {
-            let y = 90. + i as f32 * 35.;
+            let y = 86. + i as f32 * 29.;
             text(p, self.at(y), name, 13.5, self.t.fg());
             let size = p
                 .layout_no_wrap(key.into(), FontId::proportional(12.), self.t.fg())
@@ -697,8 +699,8 @@ impl LayoutBox {
         let w = (self.body.width() - 40.) / 6.;
         for (i, &ext) in catalog::FORMATS.iter().enumerate() {
             let r = Rect::from_min_size(
-                self.at(170. + (i / 6) as f32 * 43.) + vec2((i % 6) as f32 * (w + 8.), 0.),
-                vec2(w, 34.),
+                self.at(164. + (i / 6) as f32 * 32.) + vec2((i % 6) as f32 * (w + 8.), 0.),
+                vec2(w, 27.),
             );
             let res = click(ui, r, ("ext", ext));
             if res.clicked() && !formats.extensions.remove(ext) {
@@ -727,12 +729,12 @@ impl LayoutBox {
                 c,
             );
         }
-        self.rule(ui, 309.);
+        self.rule(ui, 333.);
         if formats.extensions.is_empty() {
             formats.defaults = false;
             self.row(
                 ui,
-                351.,
+                368.,
                 tr("设为默认图片浏览器", "Default photo viewer"),
                 tr(
                     "请先选择至少一种图片格式",
@@ -742,7 +744,7 @@ impl LayoutBox {
         } else {
             self.toggle(
                 ui,
-                351.,
+                368.,
                 tr("设为默认图片浏览器", "Set as default photo viewer"),
                 tr(
                     "保存后在 Windows 中确认，取消勾选不改变已有默认应用",

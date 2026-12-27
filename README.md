@@ -22,6 +22,15 @@
 
 下载源码后，可在浏览器中打开 `docs/preview.html`，用左右方向键对比三种外观、单图窗口和格式关联界面。
 
+## 1.6.0 双图对比与照片整理
+
+![双图对比，选择一侧后可以切换图片](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/compare.png)
+
+- **双图对比**　在照片墙按住 Ctrl 选择两张图片，按 `C`。单图浏览时按 `C` 可与相邻图片对比。默认按适应窗口的比例同步缩放和拖动，取消勾选后可分别调整。单击一侧或按 Tab 选择，方向键换图，双击或按 0 复位，Esc 返回。动图在对比时显示静帧。
+- **[图片信息侧栏](https://github.com/WnagYo/LumaWall/blob/main/docs/details.png)**　按 `I` 展开或收起。翻页时侧栏同步更新，按照片记录显示相机、镜头、焦距、光圈、快门、ISO、曝光补偿和位置。
+- **[查找重复图片](https://github.com/WnagYo/LumaWall/blob/main/docs/duplicates.png)**　按 `Ctrl+D` 扫描当前列表，包含当前筛选条件。按大小和文件内容分组，再逐字节核对。默认不勾选文件，可手动选择或每组保留首张。检查路径并确认后，映廊重新核对文件，再将选中项移到回收站。每组至少留一份，跳过已更改、无法读取的文件及符号链接。
+- 小窗口下可在「更多」中打开双图对比和查重。macOS 使用 Command 代替 Ctrl。
+
 ## 设置预览
 
 [通用设置（浅色）](https://github.com/WnagYo/LumaWall/blob/main/docs/settings.png) · [通用设置（深色）](https://github.com/WnagYo/LumaWall/blob/main/docs/settings-dark.png) · [照片墙](https://github.com/WnagYo/LumaWall/blob/main/docs/wall-settings.png) · [看图与播放](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings.png) · [文件关联](https://github.com/WnagYo/LumaWall/blob/main/docs/formats.png)
@@ -59,8 +68,10 @@
 
 ## 图片格式与限制
 
-- 识别 18 种扩展名，包括 JPG、JPEG、JFIF、PNG、APNG、GIF、WebP、BMP、TIF、TIFF、ICO、TGA、QOI、PNM、PPM、PBM、PGM 和 PAM。
+- 识别 30 种扩展名，包括 HEIC、HEIF、AVIF、SVG、下列 8 种 RAW 以及  JPG、JPEG、JFIF、PNG、APNG、GIF、WebP、BMP、TIF、TIFF、ICO、TGA、QOI、PNM、PPM、PBM、PGM 和 PAM。
 - 动图按帧读取，画布超过 1600 万像素或解码器不支持的变体（如 16 位 APNG）会尽可能显示静态预览。多页 TIFF 只显示第一页。
+- HEIC、HEIF 和 AVIF 读取静态图像。SVG 按文档大小栅格化，限 16 MiB，不加载外部文件。HEIF 系列及 RAW 限 512 MiB。
+- RAW 支持 DNG、ARW、NEF、CR2、CR3、RAF、ORF、RW2，具体可用性取决于相机和压缩方式。原始解码上限 8000 万像素，无法解码时尝试内嵌 JPEG。使用预览时侧栏会标明，编辑导出也使用该预览的分辨率和画质。
 - 静态导出支持 PNG、JPEG、WebP、BMP、TIFF 和 GIF。重新编码使用默认图像或首帧，不保留动画和 EXIF。批量重命名直接复制原始文件。
 
 原始文件、定位、收藏和配置留在本地，配置保存在系统本地应用数据目录的 LumaWall 文件夹。

@@ -9,7 +9,8 @@ use std::{
 };
 pub const FORMATS: &[&str] = &[
     "png", "jpg", "jpeg", "jfif", "bmp", "webp", "gif", "tiff", "tif", "ico", "pnm", "ppm", "qoi",
-    "tga", "apng", "pbm", "pgm", "pam",
+    "tga", "apng", "pbm", "pgm", "pam", "heic", "heif", "avif", "svg", "dng", "arw", "nef", "cr2",
+    "cr3", "raf", "orf", "rw2",
 ];
 pub fn supported(p: &Path) -> bool {
     p.extension()
@@ -129,6 +130,8 @@ pub struct Item {
     pub source: &'static str,
     pub coords: Option<(f64, f64)>,
     pub camera: String,
+    pub embedded: bool,
+    pub exposure: Vec<(Tag, String)>,
     pub modified: Option<std::time::SystemTime>,
     pub bytes: u64,
 }
@@ -231,7 +234,13 @@ impl Item {
             }
         }
         let mut animation = None;
+        let mut embedded = false;
         let (w, h) = (|| {
+            if let Some(kind) = crate::extra::kind(&path) {
+                let (size, preview) = kind.dimensions(&path).ok()?;
+                embedded = preview;
+                return Some(size);
+            }
             let reader = ImageReader::open(&path).ok()?.with_guessed_format().ok()?;
             let kind = reader.format()?;
             let mut dec: Box<dyn ImageDecoder> = match kind {
@@ -278,7 +287,30 @@ impl Item {
             time,
             source,
             coords,
-            camera: text(Tag::Model).unwrap_or_default(),
+            camera: text(Tag::Model)
+                .or_else(|| text(Tag::Make))
+                .unwrap_or_default(),
+            embedded,
+            exposure: [
+                Tag::LensModel,
+                Tag::FocalLength,
+                Tag::FNumber,
+                Tag::ExposureTime,
+                Tag::PhotographicSensitivity,
+                Tag::ExposureBiasValue,
+            ]
+            .into_iter()
+            .filter_map(|tag| {
+                let ex = ex.as_ref()?;
+                let f = ex.get_field(tag, In::PRIMARY)?;
+                let value = if tag == Tag::LensModel {
+                    text(tag)?
+                } else {
+                    f.display_value().with_unit(ex).to_string()
+                };
+                Some((tag, value))
+            })
+            .collect(),
             modified: meta.as_ref().and_then(|m| m.modified().ok()),
             bytes: meta.map(|m| m.len()).unwrap_or(0),
             path,

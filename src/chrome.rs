@@ -240,6 +240,30 @@ impl Gallery {
             );
             self.recent_menu(ui, &b);
         }
+        if r.height() >= 607. {
+            if nav(
+                ui,
+                y + 348.,
+                Icon::Compare,
+                tr("双图对比", "Compare"),
+                false,
+            )
+            .clicked()
+            {
+                self.cmd = Some(Cmd::Compare)
+            }
+            if nav(
+                ui,
+                y + 391.,
+                Icon::Copy,
+                tr("查找重复图片", "Find duplicates"),
+                false,
+            )
+            .clicked()
+            {
+                self.cmd = Some(Cmd::Duplicates)
+            }
+        }
         let b = nav(
             ui,
             r.bottom() - 125.,
@@ -750,7 +774,7 @@ impl Gallery {
             y,
             Icon::Info,
             tr("图片信息  I", "Photo information  I"),
-            false,
+            self.details,
         )
         .clicked()
         {
@@ -970,7 +994,7 @@ impl Gallery {
 }
 
 // Keep the image's fit and pan bounds independent of the floating controls.
-const BAR_HEIGHT: f32 = 64.;
+pub(super) const BAR_HEIGHT: f32 = 64.;
 #[derive(Default, Clone, Copy)]
 pub(super) struct ViewerBars {
     pub top: bool,

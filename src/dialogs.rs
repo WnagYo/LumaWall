@@ -7,8 +7,17 @@ impl Gallery {
             self.settings(ctx);
             return;
         }
+        if c == Cmd::Duplicates {
+            if let Some(mut scan) = self.duplicates.take() {
+                if scan.show(ctx, self) {
+                    self.duplicates = Some(scan)
+                } else {
+                    self.dialog = None;
+                }
+            }
+            return;
+        }
         let title = match c {
-            Cmd::Info => tr("图片信息", "Photo information"),
             Cmd::Help => tr("关于映廊与快捷键", "About LumaWall and shortcuts"),
             Cmd::Delete => tr("移到回收站", "Move to trash"),
             Cmd::Batch(op) | Cmd::Edit(op) => op.label(),
@@ -38,26 +47,6 @@ impl Gallery {
             ScrollArea::vertical().id_salt(format!("{c:?}")).max_height((ctx.screen_rect().height()-198.).max(100.)).show(ui,|ui|{
                 ui.set_width(456.);
                 match c{
-                    Cmd::Info=>if let Some(i)=id{
-                        let item=&self.items[i];
-                        ui.label(RichText::new(item.display_name()).font(ui::title_font(15.)));
-                        Grid::new("photo-details").num_columns(2).spacing(vec2(24.,13.)).min_col_width(94.).show(ui,|ui|{
-                            let mut row=|label:&str,value:String|{
-                                ui.label(RichText::new(label).size(13.).color(muted));
-                                ui.add(Label::new(value).wrap());
-                                ui.end_row();
-                            };
-                            row(tr("分辨率","Dimensions"),format!("{} × {} px",item.w,item.h));
-                            row(tr("文件大小","File size"),format!("{:.2} MB",item.bytes as f64/1_048_576.));
-                            row(item.origin(),item.timestamp().into());
-                            row(tr("拍摄地点","Location"),item.location().into());
-                            if let Some((a,b))=item.coords{row("GPS",format!("{a:.6}, {b:.6}"));}
-                            if !item.camera.is_empty(){row(tr("设备","Camera"),item.camera.clone());}
-                        });
-                        ui.separator();
-                        ui.add(Label::new(RichText::new(item.path.display().to_string()).size(12.).color(muted)).wrap());
-                        if ui.link(tr("打开所在位置", "Show in folder")).clicked(){self.cmd=Some(Cmd::Reveal);}
-                    },
                     Cmd::Help=>{
                         ui.label(RichText::new(format!("{}    {}",tr("映廊  LumaWall","LumaWall"),env!("CARGO_PKG_VERSION"))).font(ui::title_font(15.)));
                         ui.label(tr("单击照片看大图，右键打开图片工具。动图支持暂停和继续。","Click to view a photo. Right-click for tools. Pause or resume animations in the viewer."));
@@ -68,6 +57,8 @@ impl Gallery {
                                 (tr("空格","Space"),tr("幻灯片","Slideshow")),
                                 ("Esc",tr("返回","Back")),
                                 ("I",tr("图片信息","Photo information")),
+                                ("C",tr("双图对比","Compare photos")),
+                                ("Ctrl + D",tr("查找重复图片","Find duplicates")),
                                 ("T",tr("窗口置顶","Always on top")),
                                 ("F5",tr("重新扫描","Rescan")),
                                 (tr("Ctrl + 滚轮","Ctrl + wheel"),tr("缩放图片或照片墙","Zoom photo or gallery")),

@@ -31,6 +31,9 @@ pub static FONT: LazyLock<Option<Vec<u8>>> = LazyLock::new(|| {
     list.iter().find_map(|p| fs::read(p).ok())
 });
 pub fn read(path: &Path) -> Res<Img> {
+    if let Some(kind) = crate::extra::kind(path) {
+        return kind.read(path);
+    }
     let reader = ImageReader::open(path)
         .and_then(|r| r.with_guessed_format())
         .map_err(|e| e.to_string())?;

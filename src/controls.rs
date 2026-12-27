@@ -19,6 +19,7 @@ pub enum Icon {
     Plus,
     Rotate,
     Info,
+    Compare,
     Expand,
     Image,
     Edit,
@@ -93,6 +94,10 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, c: Color32) {
     };
     use Icon::*;
     match icon {
+        Compare => {
+            rect(2., 4., 8., 16., 2.);
+            rect(14., 4., 8., 16., 2.);
+        }
         Search => {
             circle(10.5, 10.5, 7.5);
             line(&[(16., 16.), (21., 21.)]);

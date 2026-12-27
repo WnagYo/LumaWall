@@ -147,6 +147,7 @@ impl Gallery {
                 self.view(self.order[index.min(self.order.len() - 1)]);
             } else {
                 self.current = None;
+                self.details = false;
                 self.player = None;
                 self.play = false;
             }

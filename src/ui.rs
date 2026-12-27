@@ -82,6 +82,8 @@ fn menu_icon(cmd: Cmd) -> Icon {
         Wall => Icon::Grid,
         Settings => Icon::Settings,
         Info => Icon::Info,
+        Compare => Icon::Compare,
+        Duplicates => Icon::Copy,
         Help => Icon::Help,
         Delete => Icon::Trash,
         Copy => Icon::Copy,
@@ -208,6 +210,8 @@ pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
             (tr("打开图片管理器", "Show gallery"), "", Wall),
             (tr("打开文件夹…", "Open folder…"), "Ctrl+Shift+O", Folder),
             (tr("示例画廊", "Sample gallery"), "", Demo),
+            (tr("双图对比", "Compare photos"), "C", Compare),
+            (tr("查找重复图片", "Find duplicates"), "Ctrl+D", Duplicates),
             #[cfg(windows)]
             (tr("格式关联与默认应用", "File associations"), "", Default),
         ],
@@ -572,8 +576,15 @@ impl Gallery {
         let auto_hide = self.opts.auto_hide_bars;
         let photo = ui.id().with("photo");
         self.bars.update(ui, auto_hide, photo);
-        let hit = self.bars.photo_area(ui.max_rect());
-        let r = if auto_hide { ui.max_rect() } else { hit };
+        let mut canvas = ui.max_rect();
+        if self.details {
+            let mut panel = canvas;
+            panel.min.x = panel.right() - (panel.width() * 0.27).clamp(278., 330.);
+            canvas.max.x = panel.min.x;
+            self.details_panel(ui, panel, id);
+        }
+        let hit = self.bars.photo_area(canvas);
+        let r = if auto_hide { canvas } else { hit };
         let idle = self.hide_pointer(ui, hit);
         let it = &self.items[id];
         let response = ui.interact(hit, photo, Sense::click_and_drag());
@@ -799,6 +810,7 @@ impl Gallery {
         for (k, c) in if m.command {
             vec![
                 (Key::O, Open),
+                (Key::D, Duplicates),
                 (Key::P, Edit(Op::Print)),
                 (Key::M, Batch(Op::Convert)),
                 (Key::N, Batch(Op::Rename)),
@@ -814,6 +826,7 @@ impl Gallery {
                 (Key::F1, Help),
                 (Key::F2, Edit(Op::Rename)),
                 (Key::I, Info),
+                (Key::C, Compare),
                 (Key::Delete, Delete),
                 (Key::ArrowLeft, Prev),
                 (Key::ArrowRight, Next),

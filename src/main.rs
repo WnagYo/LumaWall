@@ -9,8 +9,12 @@ mod associations;
 mod cards;
 mod catalog;
 mod chrome;
+mod compare;
 mod controls;
+mod details;
 mod display;
+mod duplicates;
+mod extra;
 mod thumbnail;
 use appearance::{Preferences, Theme};
 use display::{Display, Motion, Scale};
@@ -103,6 +107,8 @@ enum Cmd {
     Settings,
     Help,
     Info,
+    Compare,
+    Duplicates,
     Delete,
     Copy,
     Other,
@@ -137,6 +143,9 @@ struct Gallery {
     order: Vec<usize>,
     selected: HashSet<usize>,
     current: Option<usize>,
+    details: bool,
+    comparison: Option<compare::Compare>,
+    duplicates: Option<duplicates::Scan>,
     anchor: Option<usize>,
     starred: bool,
     search: String,
@@ -232,6 +241,9 @@ impl Gallery {
             order: vec![],
             selected: HashSet::new(),
             current: None,
+            details: false,
+            comparison: None,
+            duplicates: None,
             anchor: None,
             starred: false,
             search: String::new(),
@@ -277,6 +289,8 @@ impl Gallery {
         }
     }
     fn open_album(&mut self, ctx: &Context, path: PathBuf, favorites: bool) {
+        self.details = false;
+        self.comparison = None;
         self.remember_position();
         self.library.refresh();
         self.opts.stars = self.library.stars.clone();
@@ -503,7 +517,24 @@ impl Gallery {
                 self.full = !self.full;
                 ctx.send_viewport_cmd(ViewportCommand::Fullscreen(self.full));
             }
+            Compare => {
+                self.comparison = Some(compare::Compare::new(self)?);
+                self.player = None;
+                self.player_started = false;
+                self.play = false;
+                self.loader.refocus();
+            }
+            Duplicates => {
+                if self.loading.is_some() || self.job.is_some() {
+                    return Err(
+                        tr("请等待当前任务完成", "Wait for the current task to finish").into(),
+                    );
+                }
+                self.duplicates = Some(duplicates::Scan::start(self));
+                self.dialog = Some(c);
+            }
             Wall => {
+                self.details = false;
                 self.loader.refocus();
                 self.reveal = self.current.is_some();
                 self.anchor = self.current.or(self.anchor);
@@ -517,6 +548,8 @@ impl Gallery {
                     self.dialog = None;
                     self.edit = None;
                     self.preview = None
+                } else if self.details {
+                    self.details = false;
                 } else if self.full {
                     self.action(ctx, Full)?
                 } else if self.current.is_some() {
@@ -587,7 +620,15 @@ impl Gallery {
                     Star => {
                         self.toggle_favorite(&p.clone());
                     }
-                    Info | Delete => self.dialog = Some(c),
+                    Info => {
+                        if self.current.is_none() {
+                            self.view(id);
+                            self.details = true;
+                        } else {
+                            self.details = !self.details;
+                        }
+                    }
+                    Delete => self.dialog = Some(c),
                     Copy => {
                         let image = photo::read(p)?.to_rgba8();
                         let (w, h) = image.dimensions();
@@ -650,8 +691,10 @@ impl eframe::App for Gallery {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.sync_view(ctx);
         self.poll(ctx);
-        self.watch_folder(ctx);
-        if self.dialog.is_none() {
+        if self.comparison.is_none() {
+            self.watch_folder(ctx);
+        }
+        if self.dialog.is_none() && self.comparison.is_none() {
             if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
             {
                 self.load(ctx, p);
@@ -667,7 +710,14 @@ impl eframe::App for Gallery {
                     ui.disable();
                     ui.set_opacity(1.);
                 }
-                if self.current.is_some() {
+                if let Some(mut comparison) = self.comparison.take() {
+                    if comparison.show(ui, self) {
+                        self.comparison = Some(comparison)
+                    } else {
+                        self.loader.refocus();
+                        ui.ctx().request_repaint();
+                    }
+                } else if self.current.is_some() {
                     self.viewer(ui)
                 } else {
                     self.wall(ui)
@@ -703,6 +753,8 @@ impl eframe::App for Gallery {
         }
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.details = false;
+        self.comparison = None;
         self.remember_position();
         self.library.refresh();
         self.opts.stars = self.library.stars.clone();

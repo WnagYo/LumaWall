@@ -10,6 +10,15 @@ On wider windows, use the sidebar for favorites, batch tools, slideshows and set
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Compare and organize in 1.6.0
+
+![Compare two photos side by side](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/compare-en.png)
+
+- **Compare** — Ctrl-click two photos and press `C`, or press `C` in the viewer to compare with a neighbor. Zoom and pan are linked relative to each fitted image. Uncheck sync to adjust either side independently. Click a side or press Tab to select it, use the arrow keys to change its photo, double-click or press 0 to reset, and press Esc to return. Animations appear as stills during comparison.
+- **[Photo information](https://github.com/WnagYo/LumaWall/blob/main/docs/details-en.png)** — Press `I` to toggle the sidebar. As you browse, it shows the available camera, lens, focal length, aperture, shutter speed, ISO, exposure compensation and location.
+- **Find duplicates** — Press `Ctrl+D` to scan the current filtered list. Files are grouped by size and content, then compared byte for byte. Nothing is selected by default. Select copies manually or keep the first in each group. Review paths and confirm to move copies to the trash. The app rechecks the files, skips changes, unreadable files and symlinks, and keeps at least one copy per group.
+- In narrow windows find both tools under **More**. Use Command instead of Ctrl on macOS.
+
 ## Timeline and favorites
 
 ![Gallery grouped by month with illustrative dates](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/timeline-en.png)
@@ -59,6 +68,8 @@ Search by filename, date or place. Favorites include photos from all folders. Lu
 ## Image support
 
 - **Animated** — GIF, animated WebP and APNG (`.png` or `.apng`) play automatically in the viewer. Toggle **Autoplay animations** under **Settings → Viewer**. The gallery uses still thumbnails. Playback streams frames in the background. Canvases above 16 megapixels and unsupported variants such as 16-bit APNG fall back to a still preview when possible.
+- **New still formats** — HEIC, HEIF and AVIF display a still image. SVG files up to 16 MiB render at document size without external file access. HEIF-family and RAW files are limited to 512 MiB.
+- **Camera RAW** — DNG, ARW, NEF, CR2, CR3, RAF, ORF and RW2 support depends on the camera and compression. Sensor decoding is limited to 80 megapixels. When it fails, LumaWall tries the embedded JPEG. The information sidebar identifies this fallback. Edits and exports then use the preview’s resolution and quality.
 - **Still** — JPG, JPEG, JFIF, PNG, GIF, WebP, BMP, TIF, TIFF, ICO, TGA, QOI, PNM, PPM, PBM, PGM and PAM. Multi-page TIFF files show the first page. Still images are limited to 120 megapixels and 100,000 pixels per side. The viewer scales large previews to the GPU limit or 8192 pixels, whichever is smaller.
 - **Editing** — Right-click to crop, resize, adjust colors, rename, copy, print or move a file to the trash. Windows also supports setting wallpaper. Other platforms use CUPS for printing. Batch tools export copies for conversion, renaming, watermarking, text and EXIF rotation. Single-file rename changes the original filename.
 - **Export** — Re-encoding creates a still image from the original file’s default image or first frame, without EXIF or animation. Export supports PNG, JPEG, WebP, BMP, TIFF and GIF. Batch renaming copies the original file intact.
