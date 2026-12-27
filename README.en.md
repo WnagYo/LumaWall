@@ -10,6 +10,15 @@ On wider windows, use the sidebar for favorites, batch tools, slideshows and set
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Filmstrip and navigation in 1.7.0
+
+![Viewer with a centered filmstrip](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/filmstrip-en.png)
+
+- Move to the bottom of the viewer. Scroll over thumbnails or use the side arrows, then click a photo to jump to it. Press `F` to pin or auto-hide the strip. Turn it off in [Settings → Viewer tools](https://github.com/WnagYo/LumaWall/blob/main/docs/tools-settings-en.png).
+- When a zoomed photo exceeds the window, the [navigator](https://github.com/WnagYo/LumaWall/blob/main/docs/navigator.png) outlines the visible region. Click or drag the miniature to pan.
+- Choose a themed, adaptive, checkerboard, white, black or custom background. This affects display only.
+- Smart preloading adapts to direction, paging speed and the texture budget. Rapid paging prioritizes previews. RAW thumbnails can use an embedded JPEG without changing full-view or export decoding.
+
 ## Compare and organize in 1.6.0
 
 ![Compare two photos side by side](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/compare-en.png)
@@ -33,7 +42,11 @@ The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hi
 
 In [Settings → Display](https://github.com/WnagYo/LumaWall/blob/main/docs/display-settings-en.png), choose Fit window, Shrink only, Actual size or Fit width. Fit width starts tall images at the top. Double-click toggles full screen by default, or switch to 100% / fit. Smooth pointer-centered zoom and cursor hiding after two seconds of full-screen inactivity are optional.
 
-Paging prioritizes nearby photos in the direction of travel and discards stale queued requests. LumaWall caches thumbnails locally under `thumbs-v1` in its app data directory, keyed by path, size and modification time. The cache is periodically trimmed to about 512 MB. Previews may outlive deleted originals. Disable caching and use **Clear cache** to remove them.
+[Settings → Storage](https://github.com/WnagYo/LumaWall/blob/main/docs/storage-settings-en.png) shows usage and lets you change budgets and clear each cache independently.
+
+- The texture budget defaults to 256 MB. Active photos can temporarily exceed it. Decode buffers and other process memory are separate. The thumbnail directory `thumbs-v1` is trimmed periodically, with a default limit of 512 MB.
+- The local SQLite index is enabled by default. `catalog-v1.sqlite` stores paths, sizes, modification times, dimensions and available EXIF data including locations. On reopening a folder, unchanged metadata is reused. F5 forces a rescan. Browsing still works if the database is unavailable.
+- Caches can outlive deleted originals and cleared recent history. To stop caching, disable thumbnails in Display and the local index in Storage, then clear both in Storage. Originals, favorites and preferences are preserved.
 
 ## Get started
 

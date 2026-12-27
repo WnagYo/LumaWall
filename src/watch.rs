@@ -73,6 +73,7 @@ impl Gallery {
             .iter()
             .map(|i| (i.path.clone(), (i.bytes, i.modified)))
             .collect();
+        let use_index = self.opts.display.index;
         let ctx = ctx.clone();
         thread::spawn(move || {
             let files = if let Some(stars) = favorites {
@@ -84,12 +85,17 @@ impl Gallery {
                 return;
             };
             let mut loaded = Vec::new();
+            let mut index = None;
             for p in files {
                 let old = known.remove(&p);
                 let stamp = p.metadata().ok().map(|m| (m.len(), m.modified().ok()));
                 if force || old.is_none() || old != stamp {
-                    loaded.push(Item::load(p));
+                    let db = index.get_or_insert_with(|| index::Index::open(use_index));
+                    loaded.push(db.load(p, force));
                 }
+            }
+            if let Some(mut db) = index {
+                db.flush()
             }
             let _ = tx.send(Changes {
                 removed: known.into_keys().collect(),

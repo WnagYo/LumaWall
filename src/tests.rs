@@ -2,9 +2,9 @@ use super::*;
 use exif::{Field, In, Tag, Value, experimental::Writer};
 use image::{DynamicImage, GenericImageView};
 use std::io::Cursor;
-struct Directory(PathBuf);
+pub(crate) struct Directory(pub PathBuf);
 impl Directory {
-    fn new() -> Self {
+    pub fn new() -> Self {
         let path = std::env::temp_dir().join(format!(
             "lumawall-{}-{:?}",
             std::process::id(),
@@ -484,6 +484,25 @@ fn settings_at_minimum_window_size() {
     assert!(!app.opts.display.smooth);
     click(&mut app, 690., 366.);
     assert!(!app.opts.display.disk);
+    let tools_y = if cfg!(windows) { 313. } else { 274. };
+    click(&mut app, 80., tools_y);
+    assert_eq!(app.page, Page::Tools);
+    click(&mut app, 588., 109.);
+    assert_eq!(app.opts.display.tools.strip, display::StripMode::Pinned);
+    click(&mut app, 694., 177.);
+    assert!(!app.opts.display.tools.map);
+    click(&mut app, 694., 245.);
+    assert!(!app.opts.display.tools.prefetch);
+    click(&mut app, 430., 346.);
+    assert_eq!(app.opts.display.tools.background, display::Backdrop::Checks);
+    click(&mut app, 80., tools_y + 39.);
+    assert_eq!(app.page, Page::Storage);
+    click(&mut app, 518., 114.);
+    assert_eq!(app.opts.display.tools.memory_mb, 128);
+    click(&mut app, 684., 188.);
+    assert_eq!(app.opts.display.tools.disk_mb, 2048);
+    click(&mut app, 694., 260.);
+    assert!(!app.opts.display.index);
     click(&mut app, 100., 158.);
     assert_eq!(app.page, Page::Wall);
     click(&mut app, 696., 253.);
@@ -990,4 +1009,174 @@ fn svg_alpha_and_invalid_size() {
     )
     .unwrap();
     assert!(photo::read(&p).is_err());
+}
+
+#[test]
+fn film_hover_click_and_scroll() {
+    use display::StripMode;
+    let dir = Directory::new();
+    for i in 0..12 {
+        DynamicImage::new_rgb8(60, 40)
+            .save(dir.0.join(format!("{i}.png")))
+            .unwrap();
+    }
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.view(5);
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.));
+    let frame = |app: &mut Gallery, events| {
+        let _ = ctx.run(
+            RawInput {
+                events,
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ctx| {
+                app.loader.poll(ctx);
+                CentralPanel::default()
+                    .frame(Frame::NONE)
+                    .show(ctx, |ui| app.viewer(ui));
+            },
+        );
+    };
+    let moved = |p| vec![Event::PointerMoved(p)];
+    let click = |pos, pressed| {
+        vec![Event::PointerButton {
+            pos,
+            pressed,
+            button: PointerButton::Primary,
+            modifiers: Modifiers::NONE,
+        }]
+    };
+    frame(&mut app, moved(screen.center()));
+    assert!(!app.film.visible());
+    frame(&mut app, moved(pos2(500., 720.)));
+    assert!(app.film.visible());
+    let next = pos2(668., 629.);
+    frame(&mut app, moved(next));
+    assert!(app.bars.bottom);
+    frame(&mut app, click(next, true));
+    frame(&mut app, click(next, false));
+    assert_eq!(app.current, Some(6));
+    app.opts.wheel = wheel::Action::Navigate;
+    frame(
+        &mut app,
+        vec![Event::MouseWheel {
+            unit: MouseWheelUnit::Point,
+            delta: vec2(0., -72.),
+            modifiers: Modifiers::NONE,
+        }],
+    );
+    assert_eq!(app.current, Some(6));
+    assert_eq!(app.film.position(), 8.);
+    assert_eq!(app.zoom, 0.);
+    frame(&mut app, moved(screen.center()));
+    assert!(!app.film.visible());
+    app.opts.display.tools.strip = StripMode::Pinned;
+    frame(&mut app, vec![]);
+    assert!(app.film.visible());
+    assert_eq!(app.film.position(), 6.);
+    let pinned = pos2(668., 693.);
+    frame(&mut app, moved(pinned));
+    for pressed in [true, false] {
+        frame(&mut app, click(pinned, pressed));
+    }
+    assert_eq!(app.current, Some(7));
+    app.opts.display.tools.strip = StripMode::Off;
+    frame(&mut app, moved(pos2(480., 729.)));
+    assert!(!app.film.visible());
+}
+#[test]
+fn navigate_zoomed_photo_by_clicking_map() {
+    let dir = Directory::new();
+    let path = dir.0.join("photo.png");
+    DynamicImage::new_rgb8(240, 160).save(&path).unwrap();
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), path.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.view(0);
+    app.zoom = 10.;
+    let screen = Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.));
+    let frame = |app: &mut Gallery, events| {
+        let _ = ctx.run(
+            RawInput {
+                events,
+                screen_rect: Some(screen),
+                ..Default::default()
+            },
+            |ctx| {
+                app.loader.poll(ctx);
+                CentralPanel::default()
+                    .frame(Frame::NONE)
+                    .show(ctx, |ui| app.viewer(ui));
+            },
+        );
+    };
+    for _ in 0..100 {
+        frame(&mut app, vec![]);
+        if app.loader.loaded(&path).is_some() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(8));
+    }
+    assert!(app.loader.loaded(&path).is_some());
+    let at = pos2(1120., 643.);
+    frame(&mut app, vec![Event::PointerMoved(at)]);
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            vec![Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Modifiers::NONE,
+            }],
+        );
+    }
+    assert!(app.pan.x < -100. && app.pan.y < -100., "{:?}", app.pan);
+    assert_eq!(app.cmd, None);
+}
+#[test]
+fn viewer_tool_preferences_and_checker() {
+    let mut opts: Options = serde_json::from_str(r#"{"display":{"disk":false}}"#).unwrap();
+    assert!(!opts.display.disk);
+    assert_eq!(opts.display.tools.strip, display::StripMode::Auto);
+    opts.display.tools.strip = display::StripMode::Pinned;
+    opts.display.tools.background = display::Backdrop::Custom;
+    opts.display.tools.custom = [12, 68, 104];
+    opts.display.tools.disk_mb = 128;
+    opts.display.index = false;
+    let prefs = Preferences::of(&opts);
+    let v: Preferences = serde_json::from_slice(&serde_json::to_vec(&prefs).unwrap()).unwrap();
+    assert_eq!(prefs, v);
+    assert_eq!(v.display.tools.disk_bytes(), 128 << 20);
+    assert_eq!(
+        viewer_tools::solid(
+            v.display.tools.background,
+            Theme::Paper,
+            v.display.tools.custom,
+            None
+        ),
+        Color32::from_rgb(12, 68, 104)
+    );
+}
+
+#[test]
+fn raw_thumbnail_can_use_preview_without_changing_original() {
+    let dir = Directory::new();
+    let path = dir.0.join("sample.nef");
+    let mut data = Cursor::new(Vec::new());
+    DynamicImage::new_rgb8(1200, 800)
+        .write_to(&mut data, image::ImageFormat::Jpeg)
+        .unwrap();
+    let data = [b"embedded".as_slice(), data.get_ref()].concat();
+    fs::write(&path, &data).unwrap();
+    assert_eq!(extra::raw_preview(&path).unwrap().dimensions(), (1200, 800));
+    assert_eq!(thumbnail::load(&path, None).unwrap().width(), 1024);
+    assert_eq!(fs::read(path).unwrap(), data);
 }

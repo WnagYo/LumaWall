@@ -6,10 +6,21 @@ use std::{
     hash::{Hash, Hasher},
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
+    sync::atomic::{AtomicU64, AtomicUsize, Ordering},
 };
 static WRITES: AtomicUsize = AtomicUsize::new(0);
-const LIMIT: u64 = 512 * 1024 * 1024;
+static LIMIT: AtomicU64 = AtomicU64::new(512 * 1024 * 1024);
+pub fn set_limit(bytes: u64) {
+    LIMIT.store(bytes, Ordering::Relaxed);
+}
+pub fn is_cache_file(path: &Path) -> bool {
+    path.extension().is_some_and(|s| s == "thumb")
+        && path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.len() == 16 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        && !path.is_symlink()
+}
 pub fn folder() -> PathBuf {
     crate::catalog::home().join("thumbs-v1")
 }
@@ -59,7 +70,7 @@ fn store(file: &Path, img: &DynamicImage) -> std::io::Result<()> {
         let _ = fs::remove_file(tmp);
     }
     if n % 128 == 0 {
-        trim(file.parent().unwrap(), LIMIT);
+        trim(file.parent().unwrap(), LIMIT.load(Ordering::Relaxed));
     }
     result
 }
@@ -68,7 +79,7 @@ pub fn trim(dir: &Path, limit: u64) {
     let mut size = 0;
     for e in fs::read_dir(dir).into_iter().flatten().flatten() {
         let path = e.path();
-        if path.extension().and_then(|v| v.to_str()) != Some("thumb") {
+        if !is_cache_file(&path) {
             continue;
         }
         if let Ok(m) = e.metadata() {
@@ -94,7 +105,13 @@ pub fn load(path: &Path, dir: Option<&Path>) -> Result<DynamicImage, String> {
     if let Some(hit) = file.as_deref().and_then(read) {
         return Ok(hit);
     }
-    let mut im = crate::photo::read(path)?;
+    let mut im = if matches!(crate::extra::kind(path), Some(crate::extra::Kind::Raw)) {
+        crate::extra::raw_preview(path)
+            .map(Ok)
+            .unwrap_or_else(|| crate::photo::read(path))?
+    } else {
+        crate::photo::read(path)?
+    };
     let limit = if im.width() > im.height() { 1024 } else { 680 };
     if im.width().max(im.height()) > limit {
         im = im.thumbnail(limit, limit);
@@ -120,7 +137,10 @@ fn cache_hit_damage_change_and_cleanup() {
     DynamicImage::new_rgba8(32, 24).save(&path).unwrap();
     assert_ne!(file, key(&root, &path).unwrap());
     assert_eq!(load(&path, Some(&root)).unwrap().width(), 32);
+    let other = root.join("user.thumb");
+    fs::write(&other, b"untouched").unwrap();
     trim(&root, 0);
+    assert!(other.exists());
     assert!(path.exists() && !file.exists());
     let _ = fs::remove_dir_all(root);
 }

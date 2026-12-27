@@ -124,7 +124,7 @@ pub struct Item {
     pub w: u32,
     pub h: u32,
     pub place: String,
-    latin: String,
+    pub(crate) latin: String,
     pub animation: Option<ImageFormat>,
     pub time: String,
     pub source: &'static str,
@@ -329,7 +329,9 @@ pub fn paths(root: &Path, recursive: bool) -> Vec<PathBuf> {
 }
 pub fn scan(root: &Path, recursive: bool) -> Vec<PathBuf> {
     let mut files = paths(root, recursive);
-    files.sort_by(|a, b| natord::compare(&name(a), &name(b)));
+    let mut named: Vec<_> = files.drain(..).map(|p| (name(&p), p)).collect();
+    named.sort_by(|a, b| natord::compare(&a.0, &b.0));
+    files.extend(named.into_iter().map(|(_, p)| p));
     files
 }
 

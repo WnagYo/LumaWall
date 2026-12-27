@@ -1,11 +1,12 @@
 [package]
 name = "lumawall"
-version = "1.6.0"
+version = "1.7.0"
 edition = "2024"
 license = "MIT"
 description = "映廊 — Cross-platform image viewer with a masonry gallery"
 
 [dependencies]
+rusqlite = { version = "0.37", features = ["bundled"] }
 heifer = {version="1.11.0",default-features=false,features=["heic","avif"]}
 resvg = {version="0.51",default-features=false,features=["text","system-fonts","raster-images"]}
 fcs-raw = "0.1.0"

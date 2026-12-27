@@ -97,16 +97,33 @@ fn raw(path: &Path) -> Res<Raw> {
             check(r.width as _, r.height as _)?;
             Ok(Raw::Sensor(Box::new(r)))
         }
-        _ => preview(&data).map(Raw::Preview).ok_or_else(|| {
-            tr(
-                "无法解码此相机的 RAW 或内嵌预览",
-                "Unsupported camera RAW or missing preview",
-            )
-            .into()
-        }),
+        _ => preview(&data, 120_000_000)
+            .map(Raw::Preview)
+            .ok_or_else(|| {
+                tr(
+                    "无法解码此相机的 RAW 或内嵌预览",
+                    "Unsupported camera RAW or missing preview",
+                )
+                .into()
+            }),
     }
 }
-fn preview(data: &[u8]) -> Option<DynamicImage> {
+// Bounded, preview-only pass for gallery thumbnails. Full view and exports always use read().
+pub fn raw_preview(path: &Path) -> Option<DynamicImage> {
+    // A small embedded JPEG must not wait behind the full RAW development lock.
+    static PREVIEW_LOCK: Mutex<()> = Mutex::new(());
+    let _guard = PREVIEW_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut data = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(24 << 20)
+        .read_to_end(&mut data)
+        .ok()?;
+    let end = data.windows(2).rposition(|w| w == [255, 217])? + 2;
+    let im = preview(&data[..end], 12_000_000)?;
+    (im.width().max(im.height()) >= 512).then_some(im)
+}
+fn preview(data: &[u8], max_pixels: u32) -> Option<DynamicImage> {
     let mut candidates = Vec::new();
     for (i, _) in data
         .windows(3)
@@ -116,7 +133,7 @@ fn preview(data: &[u8]) -> Option<DynamicImage> {
     {
         let reader = ImageReader::with_format(Cursor::new(&data[i..]), ImageFormat::Jpeg);
         if let Ok((w, h)) = reader.into_dimensions() {
-            if check(w, h).is_ok() {
+            if check(w, h).is_ok() && w * h <= max_pixels {
                 candidates.push((w * h, i));
             }
         }

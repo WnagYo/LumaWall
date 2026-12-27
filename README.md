@@ -22,6 +22,15 @@
 
 下载源码后，可在浏览器中打开 `docs/preview.html`，用左右方向键对比三种外观、单图窗口和格式关联界面。
 
+## 1.7.0 胶片栏与大图导航
+
+![胶片栏中当前图片居中高亮](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/filmstrip.png)
+
+- 在单图窗口移到屏幕底部，滚轮或两侧箭头横向浏览缩略图，单击即可跳转。按 `F` 在自动隐藏与[常驻](https://github.com/WnagYo/LumaWall/blob/main/docs/pinned-strip.png)之间切换。可在[设置 → 单图工具](https://github.com/WnagYo/LumaWall/blob/main/docs/tools-settings.png)关闭胶片栏。
+- 放大至图片超出窗口时，右下角的[大图导航器](https://github.com/WnagYo/LumaWall/blob/main/docs/navigator.png)用白框标出可见范围。点击或拖动小图可快速定位。
+- 背景默认跟随主题。可选从照片取色、棋盘格、白色、黑色或自定义颜色。棋盘格便于检查透明区域，背景设置仅影响显示。
+- 智能预加载根据翻页方向、速度和纹理预算调整预读数量。连续快速翻页时优先展示预览，停下后加载清晰图。RAW 缩略图可使用内嵌 JPEG，完整查看和导出沿用原有解码流程。
+
 ## 1.6.0 双图对比与照片整理
 
 ![双图对比，选择一侧后可以切换图片](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/compare.png)
@@ -49,7 +58,11 @@
 
 [设置 → 显示与性能](https://github.com/WnagYo/LumaWall/blob/main/docs/display-settings.png) 可选适应窗口、小图不放大、原始大小、适应宽度。长图选择适应宽度时从顶部开始看。默认双击切换全屏，也可改为 100% 与适应窗口切换。支持以鼠标为中心平滑缩放，全屏静止两秒后隐藏鼠标。
 
-快速翻页时按方向优先预读，丢弃队列中的旧请求。默认在本机应用数据目录的 `thumbs-v1` 下缓存缩略图，按路径、大小与修改时间识别更新。定期按约 512 MB 清理。原图删除后缩略图可能仍在本机，可关闭缓存并点击「清理缓存」。
+[设置 → 缓存管理](https://github.com/WnagYo/LumaWall/blob/main/docs/storage-settings.png)可查看占用、调整容量，分别清理缩略图和照片索引。
+
+- 纹理缓存预算默认 256 MB。正在展示的图片可临时超出预算，解码缓冲和其他进程内存单独计算。缩略图保存在 `thumbs-v1`，定期按所选容量清理，默认 512 MB。
+- 本地 SQLite 索引默认开启。`catalog-v1.sqlite` 保存文件路径、大小、修改时间、分辨率及可用的 EXIF 信息，包括拍摄地点。再次打开文件夹时检查文件状态，复用未变化的元数据。F5 强制重新读取。索引不可用时仍可浏览。
+- 删除原图或清空最近记录后，缓存仍可能存在。如需停止保存，请在「显示与性能」关闭缩略图缓存，在「缓存管理」关闭本地照片索引，随后分别清理。清理不会删除原图、收藏或设置。
 
 ## 快速上手
 

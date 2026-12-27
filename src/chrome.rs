@@ -1028,7 +1028,7 @@ impl ViewerBars {
         }
         r
     }
-    pub fn bar(self, ui: &mut Ui, top: bool, auto_hide: bool, t: Theme) -> Option<Ui> {
+    pub fn bar(self, ui: &mut Ui, top: bool, auto_hide: bool, t: Theme, inset: f32) -> Option<Ui> {
         let visible = if top { self.top } else { self.bottom };
         let key = ("viewer-bar", top);
         let opacity = if auto_hide {
@@ -1044,6 +1044,7 @@ impl ViewerBars {
         if top {
             area.max.y = area.min.y + BAR_HEIGHT
         } else {
+            area.max.y -= inset;
             area.min.y = area.max.y - BAR_HEIGHT
         }
         let mut bar = ui.new_child(UiBuilder::new().id_salt(key).max_rect(area));
@@ -1051,7 +1052,7 @@ impl ViewerBars {
             bar.disable();
         }
         bar.set_opacity(opacity);
-        if auto_hide {
+        if auto_hide || inset > 0. {
             bar.painter()
                 .rect_filled(area, 0, t.surface().gamma_multiply(0.96));
         }

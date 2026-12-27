@@ -1,4 +1,54 @@
 use super::*;
+#[derive(Clone, Copy, Default, PartialEq, Debug, Serialize, Deserialize)]
+pub enum StripMode {
+    #[default]
+    Auto,
+    Pinned,
+    Off,
+}
+#[derive(Clone, Copy, Default, PartialEq, Debug, Serialize, Deserialize)]
+pub enum Backdrop {
+    #[default]
+    Theme,
+    Adaptive,
+    Checks,
+    Black,
+    White,
+    Custom,
+}
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tools {
+    pub strip: StripMode,
+    pub map: bool,
+    pub background: Backdrop,
+    pub custom: [u8; 3],
+    pub prefetch: bool,
+    pub memory_mb: u32,
+    pub disk_mb: u32,
+}
+impl Default for Tools {
+    fn default() -> Self {
+        Self {
+            strip: StripMode::Auto,
+            map: true,
+            background: Backdrop::Theme,
+            custom: [35, 40, 48],
+            prefetch: true,
+            memory_mb: 256,
+            disk_mb: 512,
+        }
+    }
+}
+impl Tools {
+    pub fn disk_bytes(self) -> u64 {
+        self.disk_mb.clamp(128, 4096) as u64 * 1024 * 1024
+    }
+    pub fn budget(self) -> u64 {
+        self.memory_mb.clamp(128, 512) as u64 * 1024 * 1024
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub enum Scale {
     #[default]
@@ -27,6 +77,8 @@ pub struct Display {
     pub smooth: bool,
     pub idle_cursor: bool,
     pub disk: bool,
+    pub index: bool,
+    pub tools: Tools,
 }
 impl Default for Display {
     fn default() -> Self {
@@ -36,6 +88,8 @@ impl Default for Display {
             smooth: true,
             idle_cursor: true,
             disk: true,
+            index: true,
+            tools: Tools::default(),
         }
     }
 }

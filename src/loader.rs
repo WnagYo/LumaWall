@@ -24,6 +24,7 @@ struct Cached {
     texture: Result<TextureHandle, String>,
     used: u64,
     weight: usize,
+    tone: Option<[u8; 3]>,
 }
 pub struct Loader {
     queue: Sender<Key>,
@@ -37,6 +38,7 @@ pub struct Loader {
     waiting: HashSet<Key>,
     frame: u64,
     generation: u64,
+    budget: u64,
 }
 impl Loader {
     pub fn new(ctx: &Context) -> Self {
@@ -94,10 +96,27 @@ impl Loader {
             waiting: HashSet::new(),
             frame: 0,
             generation: 0,
+            budget: 256 << 20,
         }
     }
-    pub fn set_disk(&self, enabled: bool) {
+    pub fn configure(&mut self, display: crate::Display) {
+        self.budget = display.tools.budget();
+        thumbnail::set_limit(display.tools.disk_bytes());
+        let enabled = display.disk;
         self.disk.store(enabled && !cfg!(test), Ordering::Relaxed);
+    }
+    pub fn budget(&self) -> u64 {
+        self.budget
+    }
+    pub fn usage(&self) -> u64 {
+        self.cache.values().map(|v| v.weight as u64).sum()
+    }
+    pub fn tone(&self, path: &std::path::Path) -> Option<[u8; 3]> {
+        [true, false].into_iter().find_map(|full| {
+            self.cache
+                .get(&Key(path.to_owned(), full, self.generation))?
+                .tone
+        })
     }
     pub fn refocus(&mut self) {
         self.epoch.fetch_add(1, Ordering::Relaxed);
@@ -130,6 +149,7 @@ impl Loader {
                 continue;
             }
             let weight = result.as_ref().map(|im| im.pixels.len() * 4).unwrap_or(0);
+            let tone = result.as_ref().ok().and_then(average);
             let texture = result.map(|im| ctx.load_texture("photo", im, TextureOptions::LINEAR));
             self.cache.insert(
                 key,
@@ -137,6 +157,7 @@ impl Loader {
                     texture,
                     used: self.frame,
                     weight,
+                    tone,
                 },
             );
         }
@@ -144,7 +165,7 @@ impl Loader {
             ctx.request_repaint();
         }
         let mut weight: usize = self.cache.values().map(|v| v.weight).sum();
-        while weight > 240 * 1024 * 1024 || self.cache.len() > 240 {
+        while weight > self.budget as usize || self.cache.len() > 240 {
             let Some(key) = self
                 .cache
                 .iter()
@@ -156,6 +177,13 @@ impl Loader {
             };
             weight -= self.cache.remove(&key).unwrap().weight;
         }
+    }
+    pub fn loaded(&mut self, path: &std::path::Path) -> Option<Result<TextureHandle, String>> {
+        let cached = self
+            .cache
+            .get_mut(&Key(path.to_owned(), true, self.generation))?;
+        cached.used = self.frame;
+        Some(cached.texture.clone())
     }
     pub fn get(
         &mut self,
@@ -173,4 +201,19 @@ impl Loader {
         }
         None
     }
+}
+
+fn average(img: &ColorImage) -> Option<[u8; 3]> {
+    let mut sum = [0u32; 3];
+    let mut n = 0;
+    for p in img.pixels.iter().step_by((img.pixels.len() / 997).max(1)) {
+        if p.a() < 192 {
+            continue;
+        }
+        for (k, c) in sum.iter_mut().enumerate() {
+            *c += u32::from(p[k]);
+        }
+        n += 1;
+    }
+    (n > 0).then(|| sum.map(|v| (v / n) as u8))
 }

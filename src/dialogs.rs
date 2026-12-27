@@ -57,6 +57,7 @@ impl Gallery {
                                 (tr("空格","Space"),tr("幻灯片","Slideshow")),
                                 ("Esc",tr("返回","Back")),
                                 ("I",tr("图片信息","Photo information")),
+                                ("F",tr("常驻 / 自动隐藏胶片栏","Pin / auto-hide filmstrip")),
                                 ("C",tr("双图对比","Compare photos")),
                                 ("Ctrl + D",tr("查找重复图片","Find duplicates")),
                                 ("T",tr("窗口置顶","Always on top")),

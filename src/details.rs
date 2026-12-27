@@ -10,6 +10,9 @@ impl Gallery {
         let mut inner = r.shrink2(vec2(19., 0.));
         inner.min.y += chrome::BAR_HEIGHT + 12.;
         inner.max.y -= chrome::BAR_HEIGHT + 10.;
+        if self.opts.display.tools.strip == display::StripMode::Pinned && self.order.len() > 1 {
+            inner.max.y -= viewer_tools::HEIGHT;
+        }
         let mut panel = ui.new_child(UiBuilder::new().id_salt("info").max_rect(inner));
         panel.set_clip_rect(inner);
         panel.horizontal(|ui| {

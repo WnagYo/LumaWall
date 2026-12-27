@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+mod ahead;
 mod animation;
+mod storage;
 #[macro_use]
 mod i18n;
 use i18n::{Language, tr};
@@ -19,6 +21,7 @@ mod thumbnail;
 use appearance::{Preferences, Theme};
 use display::{Display, Motion, Scale};
 mod dialogs;
+mod index;
 mod library;
 mod loader;
 mod photo;
@@ -26,6 +29,7 @@ mod settings;
 mod system;
 mod timeline;
 mod ui;
+mod viewer_tools;
 mod wall;
 mod watch;
 mod wheel;
@@ -159,12 +163,15 @@ struct Gallery {
     wheel: wheel::Wheel,
     motion: Motion,
     direction: isize,
+    pace: ahead::Pace,
+    storage: storage::Storage,
     zoom: f32,
     pan: Vec2,
     angle: usize,
     top: bool,
     full: bool,
     bars: chrome::ViewerBars,
+    film: viewer_tools::Film,
     play: bool,
     tick: Instant,
     cmd: Option<Cmd>,
@@ -257,12 +264,15 @@ impl Gallery {
             wheel: wheel::Wheel::default(),
             motion: Motion::default(),
             direction: 1,
+            pace: ahead::Pace::default(),
+            storage: storage::Storage::default(),
             zoom: 0.,
             pan: Vec2::ZERO,
             angle: 0,
             top: false,
             full: false,
             bars: chrome::ViewerBars::default(),
+            film: viewer_tools::Film::default(),
             play: false,
             tick: Instant::now(),
             cmd: None,
@@ -291,6 +301,7 @@ impl Gallery {
     fn open_album(&mut self, ctx: &Context, path: PathBuf, favorites: bool) {
         self.details = false;
         self.comparison = None;
+        self.film = viewer_tools::Film::default();
         self.remember_position();
         self.library.refresh();
         self.opts.stars = self.library.stars.clone();
@@ -332,14 +343,16 @@ impl Gallery {
         }
         let stars = favorites.then(|| self.opts.stars.clone());
         let recursive = self.opts.recursive;
+        let use_index = self.opts.display.index;
         let first = self.wanted.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
             if !favorites && root == catalog::examples() {
                 let _ = catalog::samples();
             }
+            let mut index = index::Index::open(use_index);
             if let Some(p) = first.clone() {
-                if tx.send(vec![Item::load(p)]).is_err() {
+                if tx.send(vec![index.load(p, false)]).is_err() {
                     return;
                 }
                 ctx.request_repaint();
@@ -354,13 +367,15 @@ impl Gallery {
             } else {
                 catalog::scan(&root, recursive)
             };
-            for chunk in files.chunks(40) {
+            index.flush();
+            for chunk in files.chunks(64) {
                 let v = chunk
                     .iter()
                     .filter(|p| Some(*p) != first.as_ref())
                     .cloned()
-                    .map(Item::load)
+                    .map(|p| index.load(p, false))
                     .collect();
+                index.flush();
                 if tx.send(v).is_err() {
                     break;
                 }
@@ -394,10 +409,13 @@ impl Gallery {
                 .order
                 .sort_by(|&i, &j| items[i].location().cmp(items[j].location())),
             _ => {
-                if self.wanted.is_some() {
-                    self.order.sort_by(|&i, &j| {
-                        natord::compare(&name(&items[i].path), &name(&items[j].path))
-                    })
+                // The directly opened file arrives first. All other entries are already sorted.
+                if self.wanted.is_some() && self.order.first() == Some(&0) {
+                    let first = name(&items[0].path);
+                    let slot = self.order[1..].partition_point(|&i| {
+                        natord::compare(&name(&items[i].path), &first).is_lt()
+                    });
+                    self.order[..=slot].rotate_left(1);
                 }
             }
         }
@@ -414,6 +432,7 @@ impl Gallery {
         self.player_started = false;
         self.loader.refocus();
         self.motion.reset();
+        self.pace.advance(Instant::now());
         self.current = Some(id);
         self.zoom = 0.;
         self.pan = Vec2::ZERO;
@@ -442,7 +461,8 @@ impl Gallery {
         self.toast = Some((msg.into(), Instant::now()));
     }
     fn poll(&mut self, ctx: &Context) {
-        self.loader.set_disk(self.opts.display.disk);
+        self.loader.configure(self.opts.display);
+        self.storage.poll(ctx);
         self.loader.poll(ctx);
         if let Some(rx) = self.loading.clone() {
             let old = self.items.len();
@@ -755,6 +775,7 @@ impl eframe::App for Gallery {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.details = false;
         self.comparison = None;
+        self.film = viewer_tools::Film::default();
         self.remember_position();
         self.library.refresh();
         self.opts.stars = self.library.stars.clone();

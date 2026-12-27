@@ -575,7 +575,6 @@ impl Gallery {
         let theme = self.opts.theme;
         let auto_hide = self.opts.auto_hide_bars;
         let photo = ui.id().with("photo");
-        self.bars.update(ui, auto_hide, photo);
         let mut canvas = ui.max_rect();
         if self.details {
             let mut panel = canvas;
@@ -583,21 +582,26 @@ impl Gallery {
             canvas.max.x = panel.min.x;
             self.details_panel(ui, panel, id);
         }
-        let hit = self.bars.photo_area(canvas);
-        let r = if auto_hide { canvas } else { hit };
+        let (hit, r, strip) = self.layout_film(ui, canvas, photo);
         let idle = self.hide_pointer(ui, hit);
         let it = &self.items[id];
         let response = ui.interact(hit, photo, Sense::click_and_drag());
         let p = ui.painter_at(r);
-        p.rect_filled(
-            r,
-            0,
-            if theme == Theme::Paper {
-                Color32::from_rgb(237, 237, 234)
+        let tools = self.opts.display.tools;
+        if tools.background == display::Backdrop::Checks {
+            viewer_tools::checker(&p, r, 15.);
+        } else {
+            let tone = if tools.background == display::Backdrop::Adaptive {
+                self.loader.tone(&it.path)
             } else {
-                Color32::from_rgb(10, 11, 12)
-            },
-        );
+                None
+            };
+            p.rect_filled(
+                r,
+                0,
+                viewer_tools::solid(tools.background, theme, tools.custom, tone),
+            );
+        }
         let mut size = vec2(it.w.max(1) as _, it.h.max(1) as _);
         if self.angle % 2 != 0 {
             size = vec2(size.y, size.x)
@@ -663,6 +667,11 @@ impl Gallery {
         let zoom = if self.zoom == 0. { natural } else { self.zoom };
         let bound = (size * zoom - r.size()).max(Vec2::ZERO) * 0.5;
         self.pan = self.pan.clamp(-bound, bound);
+        let navigator = if tools.map {
+            viewer_tools::Navigator::layout(hit, r, size * zoom)
+        } else {
+            None
+        };
         if !self.player_started {
             self.player = animation::Player::new(ui.ctx(), it);
             self.player_started = true;
@@ -674,44 +683,58 @@ impl Gallery {
         if let Some(player) = self.player.as_mut() {
             player.apply_autoplay(self.opts.autoplay);
         }
-        let full = animated.map(Ok).or_else(|| self.loader.get(&it.path, true));
-        let pending = full.is_none();
-        // Keep the next two directions warm for sequential viewing.
-        if !pending && self.order.len() > 1 {
-            let len = self.order.len() as isize;
-            for offset in [self.direction, 2 * self.direction, -self.direction] {
-                let next = pos as isize + offset;
-                if !self.opts.cycle && !(0..len).contains(&next) {
-                    continue;
-                }
-                let j = next.rem_euclid(len) as usize;
-                if j == pos {
-                    continue;
-                }
-                let adj = &self.items[self.order[j]];
-                if u64::from(adj.w) * u64::from(adj.h) <= 15_000_000 {
-                    let _ = self.loader.get(&adj.path, true);
-                }
+        let delay = if tools.prefetch {
+            self.pace.delay()
+        } else {
+            Duration::ZERO
+        };
+        let full = animated.map(Ok).or_else(|| {
+            if delay.is_zero() {
+                self.loader.get(&it.path, true)
+            } else {
+                ui.ctx().request_repaint_after(delay);
+                self.loader.loaded(&it.path)
             }
+        });
+        let pending = full.is_none();
+        if !pending && delay.is_zero() && self.opts.display.tools.prefetch {
+            ahead::prefetch(
+                &mut self.loader,
+                &self.items,
+                &self.order,
+                pos,
+                self.opts.cycle,
+                &self.pace,
+                self.direction,
+            );
         }
-        let tex = full.or_else(|| self.loader.preview(&it.path));
+        let tex = full.or_else(|| {
+            if !delay.is_zero() || matches!(extra::kind(&it.path), Some(extra::Kind::Raw)) {
+                self.loader
+                    .get(&it.path, false)
+                    .and_then(Result::ok)
+                    .map(Ok)
+            } else {
+                self.loader.preview(&it.path)
+            }
+        });
         match tex {
             Some(Ok(t)) => {
-                let rect = Rect::from_center_size(
+                if let Some(map) = navigator.as_ref() {
+                    if map.interact(ui, &mut self.pan, bound) {
+                        self.motion.target = None;
+                    }
+                }
+                viewer_tools::photo_mesh(
+                    &p,
+                    t.id(),
                     r.center() + self.pan,
-                    vec2(it.w as _, it.h as _) * zoom,
+                    size * zoom,
+                    self.angle,
                 );
-                let mut mesh = Mesh::with_texture(t.id());
-                mesh.add_rect_with_uv(
-                    rect,
-                    Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                    Color32::WHITE,
-                );
-                mesh.rotate(
-                    emath::Rot2::from_angle(self.angle as f32 * std::f32::consts::FRAC_PI_2),
-                    rect.center(),
-                );
-                p.add(mesh);
+                if let Some(map) = navigator.as_ref() {
+                    map.paint(&p, t.id(), self.angle, self.pan, r);
+                }
             }
             Some(Err(e)) => {
                 p.text(
@@ -759,11 +782,17 @@ impl Gallery {
                 }
             }
         }
-        if let Some(mut bar) = self.bars.bar(ui, true, auto_hide, theme) {
+        if let Some(mut bar) = self.bars.bar(ui, true, auto_hide, theme, 0.) {
             self.viewer_header(&mut bar, id, pos);
         }
-        if let Some(mut bar) = self.bars.bar(ui, false, auto_hide, theme) {
+        let inset = strip
+            .filter(|_| tools.strip == display::StripMode::Pinned)
+            .map_or(0., |r| r.height());
+        if let Some(mut bar) = self.bars.bar(ui, false, auto_hide, theme, inset) {
             self.viewer_footer(&mut bar, id, zoom, fit);
+        }
+        if let Some(area) = strip {
+            self.filmstrip(ui, area, pos);
         }
         if turn != 0 {
             self.step(-(turn as isize));
@@ -789,6 +818,17 @@ impl Gallery {
                 })
                 .unwrap_or(i.modifiers)
         });
+        if self.current.is_some() && !m.command && !m.alt && key(Key::F) {
+            use display::StripMode;
+            let mode = &mut self.opts.display.tools.strip;
+            *mode = if *mode == StripMode::Pinned {
+                StripMode::Auto
+            } else {
+                StripMode::Pinned
+            };
+            ctx.request_repaint();
+            return;
+        }
         if m.command && key(Key::A) && self.current.is_none() {
             self.select_mode = true;
             self.selected.extend(&self.order);

@@ -13,6 +13,8 @@ pub enum Page {
     Shortcuts,
     Screen,
     Cards,
+    Tools,
+    Storage,
 }
 
 impl Page {
@@ -24,6 +26,8 @@ impl Page {
             #[cfg(windows)]
             Self::Types => (Icon::Folder, tr("文件关联", "File types")),
             Self::Cards => (Icon::Layers, tr("照片墙样式", "Gallery style")),
+            Self::Tools => (Icon::Adjust, tr("单图工具", "Viewer tools")),
+            Self::Storage => (Icon::Save, tr("缓存管理", "Storage")),
             Self::Screen => (Icon::Monitor, tr("显示与性能", "Display")),
             Self::Shortcuts => (Icon::Info, tr("快捷键", "Shortcuts")),
         }
@@ -387,33 +391,260 @@ impl LayoutBox {
             351.,
             tr("缓存缩略图", "Cache thumbnails"),
             tr(
-                "仅保存在本机，约 512 MB，关闭后停止读写",
-                "Local storage, about 512 MB. Disable to stop caching.",
+                "仅保存在本机，关闭后停止读写",
+                "Store locally. Disable to stop reading and writing thumbnails.",
             ),
             &mut d.disk,
         );
-        let clear = centered(self.end(390.) - vec2(55., 0.), 110., 28.);
-        let res = click(ui, clear, "clear-cache");
-        p.rect_filled(
-            clear,
-            7,
-            if res.hovered() {
-                self.stroke
-            } else {
-                self.quiet
-            },
-        );
-        p.text(
-            clear.center(),
-            Align2::CENTER_CENTER,
-            tr("清理缓存", "Clear cache"),
+        let link = Rect::from_min_size(self.end(377.) - vec2(172., 0.), vec2(172., 28.));
+        ui.painter().text(
+            link.right_center(),
+            Align2::RIGHT_CENTER,
+            tr("管理缓存与索引", "Manage storage"),
             FontId::proportional(13.),
             self.t.accent(),
         );
-        if res.clicked() {
-            thread::spawn(|| thumbnail::trim(&thumbnail::folder(), 0));
-            app.notify(tr("正在清理本地缩略图", "Clearing local thumbnails"));
+        if click(ui, link, "storage-link").clicked() {
+            app.page = Page::Storage;
+            app.storage.refresh(None, false);
         }
+    }
+    fn tools(&self, ui: &mut Ui, opts: &mut Options) {
+        use display::{Backdrop, StripMode};
+        let tools = &mut opts.display.tools;
+        self.row(ui, 94., tr("底部胶片栏", "Filmstrip"), "");
+        self.tabs(
+            ui,
+            94.,
+            &mut tools.strip,
+            &[
+                (StripMode::Auto, tr("自动隐藏", "Auto")),
+                (StripMode::Pinned, tr("常驻", "Pinned")),
+                (StripMode::Off, tr("关闭", "Off")),
+            ],
+        );
+        self.rule(ui, 127.);
+        self.toggle(
+            ui,
+            161.,
+            tr("大图导航器", "Zoom navigator"),
+            tr(
+                "放大后在右下角拖动小图定位",
+                "Drag the miniature to pan when zoomed in.",
+            ),
+            &mut tools.map,
+        );
+        self.rule(ui, 195.);
+        self.toggle(
+            ui,
+            230.,
+            tr("智能预加载", "Smart preloading"),
+            tr(
+                "根据翻页方向与速度预读相邻图片",
+                "Preload nearby photos based on browsing speed and direction.",
+            ),
+            &mut tools.prefetch,
+        );
+        self.rule(ui, 265.);
+        self.row(ui, 291., tr("单图背景", "Viewer background"), "");
+        let choices = [
+            (Backdrop::Theme, tr("跟随主题", "Theme")),
+            (Backdrop::Adaptive, tr("取自图片", "Adaptive")),
+            (Backdrop::Checks, tr("棋盘格", "Checker")),
+            (Backdrop::White, tr("白色", "White")),
+            (Backdrop::Black, tr("黑色", "Black")),
+            (Backdrop::Custom, tr("自定义", "Custom")),
+        ];
+        let slot = (self.body.width() + 8.) / 6.;
+        for (k, (kind, name)) in choices.into_iter().enumerate() {
+            let r = Rect::from_min_size(
+                self.at(316.) + vec2(slot * k as f32, 0.),
+                vec2(slot - 8., 38.),
+            );
+            let b = click(ui, r, ("background", k));
+            if b.clicked() {
+                tools.background = kind
+            }
+            let p = ui.painter();
+            p.rect_filled(r, 7, self.quiet);
+            match kind {
+                Backdrop::Checks => crate::viewer_tools::checker(p, r.shrink(3.), 8.),
+                Backdrop::Adaptive => {
+                    for (i, c) in [
+                        Color32::from_rgb(64, 80, 85),
+                        Color32::from_rgb(92, 115, 117),
+                        Color32::from_rgb(147, 166, 160),
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let mut tile = r.shrink(3.);
+                        let w = tile.width() / 3.;
+                        tile.min.x += i as f32 * w;
+                        tile.max.x = tile.min.x + w;
+                        p.rect_filled(tile, 2, c);
+                    }
+                }
+                other => {
+                    p.rect_filled(
+                        r.shrink(3.),
+                        5,
+                        crate::viewer_tools::solid(other, self.t, tools.custom, None),
+                    );
+                }
+            }
+            let selected = tools.background == kind;
+            p.rect_stroke(
+                r,
+                7,
+                Stroke::new(
+                    if selected { 2_f32 } else { 1_f32 },
+                    if selected || b.hovered() {
+                        self.t.accent()
+                    } else {
+                        self.stroke
+                    },
+                ),
+                StrokeKind::Inside,
+            );
+            p.text(
+                r.center_bottom() + vec2(0., 13.),
+                Align2::CENTER_CENTER,
+                name,
+                FontId::proportional(12.5),
+                if selected {
+                    self.t.accent()
+                } else {
+                    self.t.muted()
+                },
+            );
+        }
+        if tools.background == Backdrop::Custom {
+            let r = centered(self.end(399.) - vec2(22., 0.), 44., 24.);
+            let mut child = ui.new_child(UiBuilder::new().max_rect(r));
+            child.spacing_mut().interact_size = r.size();
+            child.color_edit_button_srgb(&mut tools.custom);
+            text(
+                ui.painter(),
+                self.at(399.),
+                tr("选择自定义背景色", "Choose custom color"),
+                12.,
+                self.t.muted(),
+            );
+        }
+    }
+    fn storage(&self, ui: &mut Ui, app: &mut Gallery) {
+        let d = &mut app.opts.display;
+        let cache = &mut app.storage;
+        if cache.usage.is_none() && !cache.busy() && !cache.error {
+            cache.refresh(None, false);
+        }
+        let stats = cache.usage.unwrap_or_default();
+        let ram = storage::units(app.loader.usage());
+        self.row(
+            ui,
+            99.,
+            tr("图片内存预算", "Texture budget"),
+            &fmt_tr!("已用 {ram}", "In use  {ram}"),
+        );
+        self.tabs(
+            ui,
+            99.,
+            &mut d.tools.memory_mb,
+            &[(128, "128 MB"), (256, "256 MB"), (512, "512 MB")],
+        );
+        self.rule(ui, 136.);
+        self.row(
+            ui,
+            173.,
+            tr("缩略图上限", "Thumbnail limit"),
+            tr("磁盘空间", "On disk"),
+        );
+        let old = d.tools.disk_mb;
+        self.tabs(
+            ui,
+            173.,
+            &mut d.tools.disk_mb,
+            &[(128, "128 MB"), (512, "512 MB"), (2048, "2 GB")],
+        );
+        if old != d.tools.disk_mb {
+            cache.refresh(Some(d.tools.disk_bytes()), false);
+        }
+        self.rule(ui, 210.);
+        self.toggle(
+            ui,
+            245.,
+            tr("本地照片索引", "Local photo index"),
+            tr(
+                "缓存路径和拍摄信息，重开文件夹时复用",
+                "Reuse file paths and metadata when reopening folders.",
+            ),
+            &mut d.index,
+        );
+        self.rule(ui, 280.);
+        let disk = storage::units(stats.thumbnails);
+        let sql = storage::units(stats.index);
+        self.row(
+            ui,
+            310.,
+            tr("缩略图", "Thumbnails"),
+            &fmt_tr!("{} 张   ·   {disk}", "{} files   ·   {disk}", stats.files),
+        );
+        self.row(
+            ui,
+            370.,
+            tr("照片索引", "Photo index"),
+            &fmt_tr!("{} 条   ·   {sql}", "{} entries   ·   {sql}", stats.rows),
+        );
+        let busy = cache.busy() || app.loading.is_some();
+        for (k, y) in [310., 370.].into_iter().enumerate() {
+            let label = if k == 0 {
+                tr("清理缩略图", "Clear thumbnails")
+            } else {
+                tr("清理索引", "Clear index")
+            };
+            let r = centered(self.end(y) - vec2(73., 0.), 146., 32.);
+            let response = click(ui, r, ("purge", k));
+            ui.painter().rect_filled(
+                r,
+                8,
+                if response.hovered() && !busy {
+                    tint(self.t)
+                } else {
+                    self.quiet
+                },
+            );
+            ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(13.),
+                if busy {
+                    self.t.muted()
+                } else {
+                    self.t.accent()
+                },
+            );
+            if !busy && response.clicked() {
+                cache.refresh((k == 0).then_some(0), k == 1);
+            }
+        }
+        let status = if cache.error {
+            tr(
+                "缓存访问失败，点击重试",
+                "Cache unavailable. Click to retry.",
+            )
+        } else if busy {
+            tr("正在更新…", "Updating…")
+        } else {
+            tr("刷新用量", "Refresh usage")
+        };
+        let y = self.body.height() - 36.;
+        let r = Rect::from_min_size(self.at(y - 12.), vec2(240., 24.));
+        if !busy && click(ui, r, "update-usage").clicked() {
+            cache.refresh(None, false)
+        }
+        text(ui.painter(), self.at(y), status, 13., self.t.accent());
     }
     fn viewer(&self, ui: &mut Ui, opts: &mut Options) {
         self.row(
@@ -618,6 +849,10 @@ impl LayoutBox {
             (tr("全屏", "Full screen"), "F11"),
             (tr("播放幻灯片", "Slideshow"), tr("空格", "Space")),
             (tr("图片信息侧栏", "Photo information"), "I"),
+            (
+                tr("常驻 / 自动隐藏胶片栏", "Pin / auto-hide filmstrip"),
+                "F",
+            ),
             (tr("双图对比", "Compare photos"), "C"),
             (tr("查找重复图片", "Find duplicates"), "Ctrl + D"),
             (tr("窗口置顶", "Always on top"), "T"),
@@ -627,7 +862,7 @@ impl LayoutBox {
         .into_iter()
         .enumerate()
         {
-            let y = 86. + i as f32 * 29.;
+            let y = 82. + i as f32 * 28.;
             text(p, self.at(y), name, 13.5, self.t.fg());
             let size = p
                 .layout_no_wrap(key.into(), FontId::proportional(12.), self.t.fg())
@@ -831,6 +1066,8 @@ impl Gallery {
                     #[cfg(windows)]
                     Types,
                     Screen,
+                    Tools,
+                    Storage,
                     Cards,
                     Shortcuts,
                 ]
@@ -838,13 +1075,16 @@ impl Gallery {
                 .enumerate()
                 {
                     let row = Rect::from_min_size(
-                        origin + vec2(12., 81. + 43. * i as f32),
-                        vec2(152., 37.),
+                        origin + vec2(12., 85. + 39. * i as f32),
+                        vec2(152., 35.),
                     );
                     let (symbol, label) = page.menu();
                     let response = click(ui, row, ("nav", i));
                     if response.clicked() {
                         self.page = page;
+                        if page == Storage {
+                            self.storage.refresh(None, false);
+                        }
                     }
                     let selected = self.page == page;
                     response.widget_info(|| {
@@ -905,6 +1145,8 @@ impl Gallery {
                     Wall => lay.wall(ui, &mut self.opts),
                     Viewer => lay.viewer(ui, &mut self.opts),
                     Screen => lay.screen(ui, self),
+                    Tools => lay.tools(ui, &mut self.opts),
+                    Storage => lay.storage(ui, self),
                     #[cfg(windows)]
                     Types => lay.file_types(ui, self),
                     Shortcuts => lay.shortcuts(ui),
