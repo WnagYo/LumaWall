@@ -215,7 +215,9 @@ impl Gallery {
         }
         if let Some(j) = jump {
             self.direction = if j >= pos { 1 } else { -1 };
-            self.view(self.order[j]);
+            if self.current != Some(self.order[j]) {
+                self.view(self.order[j]);
+            }
             self.film.center = j as f32;
             ui.ctx().request_repaint();
         }

@@ -63,6 +63,7 @@ impl Record {
     fn restore(self, path: PathBuf, bytes: u64, modified: SystemTime) -> Option<Item> {
         crate::photo::check(self.w, self.h).ok()?;
         Some(Item {
+            scan_rank: 0,
             path,
             w: self.w,
             h: self.h,

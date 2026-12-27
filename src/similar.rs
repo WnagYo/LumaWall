@@ -241,7 +241,7 @@ pub struct Similar {
     total: usize,
     review: bool,
     confirm_after: Option<std::time::Instant>,
-    moving: bool,
+    pub(super) moving: bool,
 }
 impl Drop for Similar {
     fn drop(&mut self) {

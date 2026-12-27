@@ -15,11 +15,13 @@ pub enum Page {
     Cards,
     Tools,
     Storage,
+    Features,
 }
 
 impl Page {
     fn menu(self) -> (Icon, &'static str) {
         match self {
+            Self::Features => (Icon::Select, tr("功能开关", "Features")),
             Self::General => (Icon::Edit, tr("通用设置", "General")),
             Self::Wall => (Icon::Grid, tr("照片墙", "Gallery")),
             Self::Viewer => (Icon::Image, tr("看图与播放", "Viewer")),
@@ -646,26 +648,101 @@ impl LayoutBox {
         }
         text(ui.painter(), self.at(y), status, 13., self.t.accent());
     }
+    fn features(&self, ui: &mut Ui, f: &mut display::Features) {
+        text(
+            ui.painter(),
+            self.at(78.),
+            tr(
+                "关闭功能会隐藏入口和快捷键，保留已有数据。",
+                "Turning a feature off hides its controls and shortcuts. Your data stays saved.",
+            ),
+            12.5,
+            self.t.muted(),
+        );
+        for (i, (icon, label, hint, on)) in [
+            (
+                Icon::Heart,
+                tr("我的收藏", "Favorites"),
+                tr(
+                    "在照片墙和看图时收藏照片",
+                    "Save favorites from the gallery or viewer.",
+                ),
+                &mut f.favorites,
+            ),
+            (
+                Icon::Album,
+                tr("我的相册", "Albums"),
+                tr(
+                    "把不同文件夹中的照片整理到同一相册",
+                    "Group photos across folders without copying files.",
+                ),
+                &mut f.albums,
+            ),
+            (
+                Icon::Similar,
+                tr("相似图片", "Similar photos"),
+                tr(
+                    "在本机查找并对比相似照片",
+                    "Find and compare similar photos locally.",
+                ),
+                &mut f.similar,
+            ),
+            (
+                Icon::Label,
+                tr("评分与标记", "Ratings and labels"),
+                tr(
+                    "使用星级、颜色、精选和文字标签筛选照片",
+                    "Rate, flag and tag photos, then filter by these labels.",
+                ),
+                &mut f.ratings,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let y = 132. + i as f32 * 76.;
+            if i != 0 {
+                self.rule(ui, y - 38.);
+            }
+            let pos = self.at(y) + vec2(18., 0.);
+            ui.painter().rect_filled(
+                centered(pos, 36., 36.),
+                10,
+                if *on { tint(self.t) } else { self.quiet },
+            );
+            draw(
+                ui.painter(),
+                centered(pos, 20., 20.),
+                icon,
+                if *on { self.t.accent() } else { self.t.muted() },
+            );
+            let row = Self {
+                body: Rect::from_min_max(self.body.min + vec2(50., 0.), self.body.max),
+                ..*self
+            };
+            row.toggle(ui, y, label, hint, on);
+        }
+    }
     fn viewer(&self, ui: &mut Ui, opts: &mut Options) {
         self.row(
             ui,
-            102.,
+            98.,
             tr("鼠标滚轮", "Mouse wheel"),
             tr("按住 Ctrl 滚动始终缩放图片", "Ctrl + wheel always zooms."),
         );
         self.tabs(
             ui,
-            102.,
+            98.,
             &mut opts.wheel,
             &[
                 (wheel::Action::Zoom, tr("缩放图片", "Zoom")),
                 (wheel::Action::Navigate, tr("切换图片", "Browse")),
             ],
         );
-        self.rule(ui, 136.);
+        self.rule(ui, 126.);
         self.toggle(
             ui,
-            170.,
+            154.,
             tr("自动隐藏工具栏", "Auto-hide toolbars"),
             tr(
                 "鼠标移到图片窗口顶部或底部时显示对应工具栏",
@@ -673,10 +750,10 @@ impl LayoutBox {
             ),
             &mut opts.auto_hide_bars,
         );
-        self.rule(ui, 204.);
+        self.rule(ui, 182.);
         self.toggle(
             ui,
-            238.,
+            210.,
             tr("循环浏览", "Loop through photos"),
             tr(
                 "浏览到最后一张时回到第一张",
@@ -684,18 +761,29 @@ impl LayoutBox {
             ),
             &mut opts.cycle,
         );
-        self.rule(ui, 272.);
+        self.rule(ui, 238.);
+        self.toggle(
+            ui,
+            266.,
+            tr("翻页保留缩放和位置", "Keep zoom and position"),
+            tr(
+                "手动缩放后，切换图片时保留倍率与相对位置",
+                "Keep manual zoom and relative focus between photos.",
+            ),
+            &mut opts.display.keep_zoom,
+        );
+        self.rule(ui, 294.);
         self.row(
             ui,
-            306.,
+            322.,
             tr("幻灯片间隔", "Slideshow interval"),
             tr("空格键开始或停止放映", "Press Space to start or stop."),
         );
-        self.slider(ui, 306., &mut opts.delay, 1..=60, tr(" 秒", " s"));
-        self.rule(ui, 340.);
+        self.slider(ui, 322., &mut opts.delay, 1..=60, tr(" 秒", " s"));
+        self.rule(ui, 350.);
         self.toggle(
             ui,
-            374.,
+            378.,
             tr("自动播放动图", "Autoplay animations"),
             tr(
                 "适用于 GIF、动态 WebP 和 APNG",
@@ -1078,14 +1166,15 @@ impl Gallery {
                     Tools,
                     Storage,
                     Cards,
+                    Features,
                     Shortcuts,
                 ]
                 .into_iter()
                 .enumerate()
                 {
                     let row = Rect::from_min_size(
-                        origin + vec2(12., 85. + 39. * i as f32),
-                        vec2(152., 35.),
+                        origin + vec2(12., 75. + 36. * i as f32),
+                        vec2(152., 33.),
                     );
                     let (symbol, label) = page.menu();
                     let response = click(ui, row, ("nav", i));
@@ -1153,6 +1242,7 @@ impl Gallery {
                     }
                     Wall => lay.wall(ui, &mut self.opts),
                     Viewer => lay.viewer(ui, &mut self.opts),
+                    Features => lay.features(ui, &mut self.opts.display.features),
                     Screen => lay.screen(ui, self),
                     Tools => lay.tools(ui, &mut self.opts),
                     Storage => lay.storage(ui, self),

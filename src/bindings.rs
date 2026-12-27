@@ -105,7 +105,7 @@ impl Bindings {
             .find(|(c, _, _)| *c == cmd)
             .map(|(_, base, _)| self.key(base).name())
     }
-    pub fn show(&mut self, ctx: &Context, t: Theme) -> bool {
+    pub fn show(&mut self, ctx: &Context, t: Theme, features: Features) -> bool {
         let mut close = false;
         let modal = Modal::new(Id::new("bindings"))
             .frame(
@@ -134,9 +134,13 @@ impl Bindings {
                     .max_height((ctx.screen_rect().height() - 250.).min(400.))
                     .show(ui, |ui| {
                         Grid::new("letters").spacing(vec2(13., 12.)).show(ui, |ui| {
-                            for (i, (_, base, label)) in actions().into_iter().enumerate() {
+                            for (i, (_, base, label)) in actions()
+                                .into_iter()
+                                .filter(|(c, _, _)| features.allows(*c))
+                                .enumerate()
+                            {
                                 ui.add_sized([128., 25.], Label::new(label));
-                                ComboBox::from_id_salt(("action", i))
+                                ComboBox::from_id_salt(("action", base))
                                     .width(76.)
                                     .selected_text(self.key(base).name())
                                     .show_ui(ui, |ui| {
@@ -167,15 +171,29 @@ impl Bindings {
                                 tr("评分与标记", "Rate & label"),
                                 tr("旋转", "Rotate"),
                             ];
+                            let visible = |i| match i {
+                                2 => features.favorites,
+                                3 => features.ratings,
+                                _ => true,
+                            };
                             ComboBox::from_id_salt("mouse")
-                                .selected_text(choices[self.mouse.min(4)])
+                                .selected_text(
+                                    choices[if visible(self.mouse) {
+                                        self.mouse.min(4)
+                                    } else {
+                                        0
+                                    }],
+                                )
                                 .show_ui(ui, |ui| {
-                                    for (i, value) in choices.iter().enumerate() {
+                                    for (i, value) in
+                                        choices.iter().enumerate().filter(|(i, _)| visible(*i))
+                                    {
                                         ui.selectable_value(&mut self.mouse, i, *value);
                                     }
                                 });
                         });
-                        ui.label(
+                        if features.ratings {
+                            ui.label(
                             RichText::new(tr(
                                 "1–5 评分，0 清除评分，6–9 红、黄、绿、蓝标签",
                                 "1–5 rate, 0 clears rating, 6–9 label red, yellow, green or blue",
@@ -183,6 +201,7 @@ impl Bindings {
                             .size(12.)
                             .color(t.muted()),
                         );
+                        }
                     });
                 ui.horizontal(|ui| {
                     if ui.button(tr("恢复默认", "Reset defaults")).clicked() {

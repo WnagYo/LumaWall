@@ -120,6 +120,11 @@ impl Loader {
     }
     pub fn refocus(&mut self) {
         self.epoch.fetch_add(1, Ordering::Relaxed);
+        self.clear_queue();
+    }
+    // A page turn often targets the full-size image already being decoded.
+    // Retire queued work but let the one in-flight decoder populate the cache.
+    pub fn clear_queue(&mut self) {
         for key in self
             .pending_full
             .try_iter()
@@ -216,4 +221,25 @@ fn average(img: &ColorImage) -> Option<[u8; 3]> {
         n += 1;
     }
     (n > 0).then(|| sum.map(|v| (v / n) as u8))
+}
+
+#[test]
+fn page_turn_reuses_finished_preload_before_next_poll() {
+    use std::time::{Duration, Instant};
+    let dir = crate::tests::Directory::new();
+    let file = dir.0.join("preload.jpg");
+    image::DynamicImage::new_rgb8(3840, 2160)
+        .save(&file)
+        .unwrap();
+    let ctx = Context::default();
+    let mut loader = Loader::new(&ctx);
+    assert!(loader.get(&file, true).is_none());
+    let deadline = Instant::now() + Duration::from_secs(12);
+    while loader.results.is_empty() {
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    }
+    loader.clear_queue();
+    loader.poll(&ctx);
+    assert!(matches!(loader.loaded(&file), Some(Ok(_))));
 }

@@ -19,7 +19,7 @@ mod duplicates;
 mod extra;
 mod thumbnail;
 use appearance::{Preferences, Theme};
-use display::{Display, Motion, Scale};
+use display::{Display, Features, Motion, Scale};
 mod bindings;
 mod dialogs;
 mod index;
@@ -181,6 +181,7 @@ struct Gallery {
     player_started: bool,
     wall: wall::Wall,
     wheel: wheel::Wheel,
+    paging: wheel::Paging,
     motion: Motion,
     direction: isize,
     pace: ahead::Pace,
@@ -218,6 +219,9 @@ impl Gallery {
         if let Some(p) = Preferences::read(&home()) {
             p.apply(&mut opts);
         } else {
+            if cfg!(feature = "preview") && !home().join("settings.json").exists() {
+                opts.wheel = wheel::Action::Navigate;
+            }
             let _ = Preferences::of(&opts).store(&home());
         }
         opts.language.activate(ctx);
@@ -286,6 +290,7 @@ impl Gallery {
             player_started: false,
             wall: wall::Wall::default(),
             wheel: wheel::Wheel::default(),
+            paging: wheel::Paging::default(),
             motion: Motion::default(),
             direction: 1,
             pace: ahead::Pace::default(),
@@ -345,6 +350,8 @@ impl Gallery {
             ..Default::default()
         };
         self.monitor = watch::Monitor::default();
+        self.paging = wheel::Paging::default();
+        self.pace = ahead::Pace::default();
         self.marquee = cards::Marquee::default();
         self.timeline = timeline::Navigation::default();
         self.wall.sections.clear();
@@ -417,18 +424,53 @@ impl Gallery {
                 catalog::scan(&root, recursive)
             };
             index.flush();
-            for chunk in files.chunks(64) {
-                let v = chunk
+            // Send the immediate neighbors before reading the rest of a large
+            // folder. Grow a contiguous range so a turn cannot skip a gap.
+            let pivot = first
+                .as_ref()
+                .and_then(|p| files.iter().position(|f| f == p));
+            let mut send = |ids: &[usize]| {
+                let v = ids
                     .iter()
-                    .filter(|p| Some(*p) != first.as_ref())
-                    .cloned()
-                    .map(|p| index.load(p, false))
+                    .map(|&i| {
+                        let mut item = index.load(files[i].clone(), false);
+                        item.scan_rank = i;
+                        item
+                    })
                     .collect();
-                index.flush();
                 if tx.send(v).is_err() {
-                    break;
+                    return false;
                 }
                 ctx.request_repaint();
+                index.flush();
+                true
+            };
+            if let Some(at) = pivot {
+                let mut next = at + 1..files.len();
+                let mut prev = (0..at).rev();
+                let mut batch = Vec::with_capacity(64);
+                let mut limit = 2;
+                while !next.is_empty() || prev.len() != 0 {
+                    batch.extend(next.next());
+                    batch.extend(prev.next());
+                    if batch.len() >= limit {
+                        if !send(&batch) {
+                            return;
+                        }
+                        batch.clear();
+                        limit = (limit * 4).min(64);
+                    }
+                }
+                if !batch.is_empty() {
+                    send(&batch);
+                }
+            } else {
+                for start in (0..files.len()).step_by(64) {
+                    let ids: Vec<_> = (start..(start + 64).min(files.len())).collect();
+                    if !send(&ids) {
+                        break;
+                    }
+                }
             }
         });
     }
@@ -446,7 +488,8 @@ impl Gallery {
                         || it.display_name().to_lowercase().contains(&q)
                         || name(&it.path).to_lowercase().contains(&q)
                         || it.location().to_lowercase().contains(&q)
-                        || note.tags.to_lowercase().contains(&q)
+                        || (self.opts.display.features.ratings
+                            && note.tags.to_lowercase().contains(&q))
                         || it.time.contains(&q))
             })
             .collect();
@@ -461,7 +504,12 @@ impl Gallery {
                 .order
                 .sort_by(|&i, &j| items[i].location().cmp(items[j].location())),
             _ => {
-                // The directly opened file arrives first. All other entries are already sorted.
+                // Neighbors arrive before more distant files. Restore natural
+                // order without comparing file names on every incoming batch.
+                if self.wanted.is_some() {
+                    let start = usize::from(self.order.first() == Some(&0));
+                    self.order[start..].sort_by_key(|&i| items[i].scan_rank);
+                }
                 if self.wanted.is_some() && self.order.first() == Some(&0) {
                     let first = name(&items[0].path);
                     let slot = self.order[1..].partition_point(|&i| {
@@ -485,12 +533,14 @@ impl Gallery {
         }
     }
     fn view(&mut self, id: usize) {
+        self.paging.pending = 0;
         if self.current.is_none() {
+            self.paging = wheel::Paging::default();
             self.bars = chrome::ViewerBars::default();
         }
         self.player = None;
         self.player_started = false;
-        self.loader.refocus();
+        self.loader.clear_queue();
         self.motion.reset();
         self.pace.advance(Instant::now());
         if id >= self.items.len() {
@@ -498,11 +548,52 @@ impl Gallery {
             self.zoom = 0.;
             return;
         }
+        let angle = self.library.book.note(&self.items[id].path).rotation % 4;
+        if let Some(old) = self.current.filter(|&i| {
+            i < self.items.len() && self.opts.display.keep_zoom && self.zoom > 0. && !self.play
+        }) {
+            // Match the same relative center in the displayed orientation,
+            // while keeping a constant pixel magnification across resolutions.
+            let dimensions = |i: usize, angle: usize| {
+                let it = &self.items[i];
+                let size = vec2(it.w.max(1) as f32, it.h.max(1) as f32);
+                if angle % 2 == 1 {
+                    vec2(size.y, size.x)
+                } else {
+                    size
+                }
+            };
+            self.pan = self.pan / dimensions(old, self.angle) * dimensions(id, angle);
+        } else {
+            self.zoom = 0.;
+            self.pan = Vec2::ZERO;
+        }
         self.current = Some(id);
-        self.zoom = 0.;
-        self.pan = Vec2::ZERO;
-        self.angle = self.library.book.note(&self.items[id].path).rotation % 4;
+        self.angle = angle;
         self.tick = Instant::now();
+    }
+    fn browse(&mut self, n: isize) {
+        let turns = (self.paging.pending + n).clamp(-100, 100);
+        self.paging.pending = 0;
+        if turns == 0 {
+            return;
+        }
+        if self.loading.is_some() {
+            let at = self.order.iter().position(|i| Some(*i) == self.current);
+            // Wrapping a partial list could show the same image or the wrong
+            // neighbor. Date and place order also need the complete metadata.
+            if self.opts.sort != 0
+                || at.is_none_or(|at| {
+                    !(0..self.order.len() as isize).contains(&(at as isize + turns))
+                })
+            {
+                self.paging.pending = turns;
+                return;
+            }
+        }
+        if self.current.is_some() {
+            self.step(turns);
+        }
     }
     fn step(&mut self, n: isize) {
         if self.order.is_empty() {
@@ -515,12 +606,19 @@ impl Gallery {
             .unwrap_or(0) as isize
             + n;
         let len = self.order.len() as isize;
-        if !self.opts.cycle && !(0..len).contains(&pos) {
+        let target = if self.opts.cycle {
+            pos.rem_euclid(len)
+        } else {
+            pos.clamp(0, len - 1)
+        };
+        if target != pos && !self.opts.cycle {
             self.play = false;
-            return;
         }
-        self.direction = n.signum();
-        self.view(self.order[pos.rem_euclid(len) as usize]);
+        let id = self.order[target as usize];
+        if Some(id) != self.current {
+            self.direction = n.signum();
+            self.view(id);
+        }
     }
     fn notify(&mut self, msg: impl Into<String>) {
         self.toast = Some((msg.into(), Instant::now()));
@@ -543,7 +641,9 @@ impl Gallery {
             }
             if self.items.len() != old {
                 if old == 0 && self.wanted.is_some() {
+                    let paging = std::mem::take(&mut self.paging);
                     self.view(0);
+                    self.paging = paging;
                 }
                 if self.opts.sort == 0
                     && self.search.is_empty()
@@ -555,6 +655,15 @@ impl Gallery {
                 } else {
                     self.filter();
                 }
+            }
+            if self.dialog.is_some() || self.comparison.is_some() {
+                // Never change the target underneath a modal action.
+                self.paging.pending = 0;
+            } else if self.paging.pending != 0
+                && (self.items.len() != old || self.loading.is_none())
+            {
+                self.browse(0);
+                ctx.request_repaint();
             }
             ctx.request_repaint_after(Duration::from_millis(40));
         }
@@ -568,15 +677,19 @@ impl Gallery {
             }
             ctx.request_repaint_after(Duration::from_millis(70));
         }
-        if self.play && self.dialog.is_none() {
+        if self.play && self.dialog.is_none() && self.paging.pending == 0 {
             if self.tick.elapsed().as_secs() >= self.opts.delay as u64 {
-                self.step(1)
+                self.tick = Instant::now();
+                self.browse(1)
             }
             ctx.request_repaint_after(Duration::from_millis(120));
         }
     }
     fn action(&mut self, ctx: &Context, c: Cmd) -> Res<()> {
         use Cmd::*;
+        if !self.opts.display.features.allows(c) {
+            return Ok(());
+        }
         match c {
             Open => {
                 if let Some(p) = pick().pick_file() {
@@ -636,6 +749,7 @@ impl Gallery {
                 self.dialog = Some(c);
             }
             Wall => {
+                self.paging = wheel::Paging::default();
                 self.details = false;
                 self.loader.refocus();
                 self.reveal = self.current.is_some();
@@ -670,8 +784,14 @@ impl Gallery {
                 self.dialog = Some(c);
             }
             Help => self.dialog = Some(c),
-            Prev => self.step(-1),
-            Next => self.step(1),
+            Prev | Next => {
+                let turn = if c == Prev { -1 } else { 1 };
+                if self.current.is_some() {
+                    self.browse(turn)
+                } else {
+                    self.step(turn)
+                }
+            }
             Play => {
                 if self.current.is_none() {
                     if let Some(&id) = self.order.first() {
@@ -795,12 +915,25 @@ impl eframe::App for Gallery {
         self.poll(ctx);
         self.poll_updates(ctx);
         if self.comparison.is_none() {
+            self.check_collection(ctx);
             self.watch_folder(ctx);
         }
         if self.dialog.is_none() && self.comparison.is_none() {
             if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
             {
                 self.load(ctx, p);
+            }
+            if self.current.is_none()
+                && self.loading.is_some()
+                && self.wanted.is_some()
+                && self.items.is_empty()
+                && self.opts.wheel == wheel::Action::Navigate
+                && !ctx.memory(|m| m.any_popup_open())
+            {
+                let pages = ctx.input(|i| self.paging.pages(&i.events, i.time));
+                if pages != 0 {
+                    self.browse(pages);
+                }
             }
             self.keys(ctx);
         }
@@ -885,7 +1018,11 @@ fn main() -> eframe::Result {
         viewport = viewport.with_icon(icon);
     }
     eframe::run_native(
-        "LumaWall",
+        if cfg!(feature = "preview") {
+            "LumaWall Preview"
+        } else {
+            "LumaWall"
+        },
         eframe::NativeOptions {
             viewport,
             ..Default::default()

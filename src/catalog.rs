@@ -26,7 +26,11 @@ pub fn name(path: &Path) -> String {
 pub fn home() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
-        .join("LumaWall")
+        .join(if cfg!(feature = "preview") {
+            "LumaWall-Preview"
+        } else {
+            "LumaWall"
+        })
 }
 pub fn examples() -> PathBuf {
     home().join("示例画廊")
@@ -120,6 +124,8 @@ fn gps(ex: &Exif, tag: Tag, sign: Tag) -> Option<f64> {
 
 #[derive(Clone, Debug)]
 pub struct Item {
+    // Position in this scan only. Never persisted in the metadata index.
+    pub scan_rank: usize,
     pub path: PathBuf,
     pub w: u32,
     pub h: u32,
@@ -279,6 +285,7 @@ impl Item {
         })()
         .unwrap_or((0, 0));
         Self {
+            scan_rank: 0,
             w,
             h,
             place,

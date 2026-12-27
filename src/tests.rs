@@ -466,16 +466,19 @@ fn settings_at_minimum_window_size() {
     assert_eq!(app.opts.theme, Theme::Dark);
     click(&mut app, 670., 296.);
     assert_eq!(app.opts.language, Language::English);
-    click(&mut app, 80., 200.);
+    click(&mut app, 80., 179.);
     assert_eq!(app.page, Page::Viewer);
     click(&mut app, 665., 117.);
     assert_eq!(app.opts.wheel, wheel::Action::Navigate);
     assert!(app.opts.auto_hide_bars);
     click(&mut app, 696., 185.);
     assert!(!app.opts.auto_hide_bars);
+    assert!(!app.opts.display.keep_zoom);
+    click(&mut app, 696., 281.);
+    assert!(app.opts.display.keep_zoom);
     click(&mut app, 696., 389.);
     assert!(!app.opts.autoplay);
-    let display_y = if cfg!(windows) { 286. } else { 243. };
+    let display_y = if cfg!(windows) { 250. } else { 214. };
     click(&mut app, 80., display_y);
     assert_eq!(app.page, Page::Screen);
     click(&mut app, 660., 171.);
@@ -484,7 +487,7 @@ fn settings_at_minimum_window_size() {
     assert!(!app.opts.display.smooth);
     click(&mut app, 690., 366.);
     assert!(!app.opts.display.disk);
-    let tools_y = if cfg!(windows) { 313. } else { 274. };
+    let tools_y = display_y + 36.;
     click(&mut app, 80., tools_y);
     assert_eq!(app.page, Page::Tools);
     click(&mut app, 588., 109.);
@@ -495,7 +498,7 @@ fn settings_at_minimum_window_size() {
     assert!(!app.opts.display.tools.prefetch);
     click(&mut app, 430., 346.);
     assert_eq!(app.opts.display.tools.background, display::Backdrop::Checks);
-    click(&mut app, 80., tools_y + 39.);
+    click(&mut app, 80., tools_y + 36.);
     assert_eq!(app.page, Page::Storage);
     click(&mut app, 518., 114.);
     assert_eq!(app.opts.display.tools.memory_mb, 128);
@@ -503,13 +506,24 @@ fn settings_at_minimum_window_size() {
     assert_eq!(app.opts.display.tools.disk_mb, 2048);
     click(&mut app, 694., 260.);
     assert!(!app.opts.display.index);
-    click(&mut app, 100., 158.);
+    click(&mut app, 80., tools_y + 3. * 36.);
+    assert_eq!(app.page, Page::Features);
+    assert_eq!(app.opts.display.features, Features::default());
+    for (i, y) in [147., 223., 299., 375.].into_iter().enumerate() {
+        click(&mut app, 690., y);
+        let f = app.opts.display.features;
+        assert_eq!(
+            [f.favorites, f.albums, f.similar, f.ratings],
+            [true, i >= 1, i >= 2, i >= 3]
+        );
+    }
+    click(&mut app, 100., 143.);
     assert_eq!(app.page, Page::Wall);
     click(&mut app, 696., 253.);
     assert!(app.opts.recursive);
     #[cfg(windows)]
     {
-        click(&mut app, 70., 243.);
+        click(&mut app, 70., 214.);
         assert_eq!(app.page, Page::Types);
         click(&mut app, 530., 106.);
         assert_eq!(app.opts.language, Language::English);
@@ -586,6 +600,7 @@ fn sidebar_viewer_and_context_controls() {
     assert!(app.opts.compact);
     click(&mut app, wide, pos2(37., 36.), left);
     assert!(!app.opts.compact);
+    app.opts.display.features.favorites = true;
     click(&mut app, wide, pos2(65., 134.), left);
     assert!(app.starred && app.order.is_empty());
     click(&mut app, wide, pos2(65., 91.), left);
@@ -709,7 +724,12 @@ fn viewer_auto_hide_tracks_edges_menus_and_dragging() {
 fn smooth_zoom_preserves_pointer_and_resets_on_page_change() {
     let dir = Directory::new();
     let ctx = Context::default();
+    DynamicImage::new_rgb8(160, 90)
+        .save(dir.0.join("zoom.png"))
+        .unwrap();
     let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
     let pt = vec2(70., 23.);
     app.scale_by(1., 2., 1., pt);
     app.animate_zoom(&ctx);
@@ -1191,6 +1211,7 @@ fn keyboard_ratings_and_rotations_survive_filtering_and_restart() {
     let ctx = Context::default();
     let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
     app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.opts.display.features.ratings = true;
     app.library = library::Library::open(Some(dir.0.clone()), &HashSet::new());
     app.filter();
     assert_eq!(app.order, vec![0]);
@@ -1297,4 +1318,259 @@ fn virtual_albums_merge_across_windows_and_preserve_corrupt_library() {
     fs::write(&file, "invalid json").unwrap();
     assert!(second.change(|_| {}).is_err());
     assert_eq!(fs::read_to_string(file).unwrap(), "invalid json");
+}
+
+// A real 4K image, but deterministic delivery of the directory scan. The
+// second file must become visible without a second input event.
+fn wheel_frame(app: &mut Gallery, ctx: &Context, unit: MouseWheelUnit, delta: f32) -> FullOutput {
+    ctx.run(
+        RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.))),
+            events: vec![
+                Event::PointerMoved(pos2(550., 300.)),
+                Event::MouseWheel {
+                    unit,
+                    delta: vec2(0., delta),
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+            ..Default::default()
+        },
+        |ctx| {
+            CentralPanel::default()
+                .frame(Frame::NONE)
+                .show(ctx, |ui| app.viewer(ui));
+        },
+    )
+}
+
+#[test]
+fn page_4k_before_neighbors_are_known() {
+    let dir = Directory::new();
+    let first = dir.0.join("2.jpg");
+    let next = dir.0.join("10.jpg");
+    let prev = dir.0.join("1.jpg");
+    DynamicImage::new_rgb8(3840, 2160).save(&first).unwrap();
+    fs::copy(&first, &next).unwrap();
+    fs::copy(&first, &prev).unwrap();
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(
+        &ctx,
+        Options {
+            wheel: wheel::Action::Navigate,
+            ..Default::default()
+        },
+        first.clone(),
+    );
+    let (tx, rx) = unbounded();
+    app.loading = Some(rx);
+    tx.send(vec![Item::load(first)]).unwrap();
+    app.poll(&ctx);
+    assert_eq!((app.items[0].w, app.items[0].h), (3840, 2160));
+    wheel_frame(&mut app, &ctx, MouseWheelUnit::Line, -1.);
+    tx.send(vec![Item::load(prev), Item::load(next.clone())])
+        .unwrap();
+    drop(tx);
+    app.poll(&ctx);
+    assert_eq!(app.items[app.current.unwrap()].path, next);
+    app.poll(&ctx);
+    assert_eq!(app.items[app.current.unwrap()].path, next);
+}
+
+#[test]
+fn page_4k_first_short_wheel_signal_and_reverse() {
+    let dir = Directory::new();
+    let first = dir.0.join("a.jpg");
+    DynamicImage::new_rgb8(3840, 2160).save(&first).unwrap();
+    for n in ["b.jpg", "c.jpg"] {
+        fs::copy(&first, dir.0.join(n)).unwrap();
+    }
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(
+        &ctx,
+        Options {
+            wheel: wheel::Action::Navigate,
+            ..Default::default()
+        },
+        dir.0.clone(),
+    );
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.view(0);
+    wheel_frame(&mut app, &ctx, MouseWheelUnit::Line, -0.5);
+    assert_eq!(app.current, Some(1));
+    wheel_frame(&mut app, &ctx, MouseWheelUnit::Line, 0.5);
+    assert_eq!(app.current, Some(0));
+    wheel_frame(&mut app, &ctx, MouseWheelUnit::Point, -30.);
+    assert_eq!(app.current, Some(1));
+    wheel_frame(&mut app, &ctx, MouseWheelUnit::Line, -1.);
+    assert_eq!(app.current, Some(2));
+    wheel_frame(&mut app, &ctx, MouseWheelUnit::Line, -1.);
+    assert_eq!(app.current, Some(0));
+}
+
+#[test]
+fn direct_open_reads_neighbors_first_then_restores_natural_order() {
+    let dir = Directory::new();
+    let path = |n| dir.0.join(format!("photo {n}.png"));
+    DynamicImage::new_rgb8(10, 5).save(path(0)).unwrap();
+    for i in 1..140 {
+        fs::copy(path(0), path(i)).unwrap();
+    }
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), path(97));
+    let rx = app.loading.take().unwrap();
+    app.items = rx.recv().unwrap();
+    let neighbors = rx.recv().unwrap();
+    assert_eq!(
+        neighbors
+            .iter()
+            .map(|it| it.path.clone())
+            .collect::<Vec<_>>(),
+        [path(98), path(96)]
+    );
+    app.items.extend(neighbors);
+    app.view(0);
+    app.filter();
+    app.browse(-1);
+    assert_eq!(app.items[app.current.unwrap()].path, path(96));
+    for chunk in rx {
+        app.items.extend(chunk);
+        app.filter();
+    }
+    assert_eq!(app.order.len(), 140);
+    for (n, &id) in app.order.iter().enumerate() {
+        assert_eq!(app.items[id].path, path(n));
+    }
+    assert_eq!(app.items[app.current.unwrap()].path, path(96));
+    app.opts.cycle = false;
+    app.browse(90);
+    assert_eq!(app.items[app.current.unwrap()].path, path(139));
+    app.browse(1);
+    assert_eq!(app.items[app.current.unwrap()].path, path(139));
+}
+
+#[test]
+fn retained_zoom_respects_rotated_dimensions_and_resets_on_exit() {
+    let dir = Directory::new();
+    let a = dir.0.join("a.png");
+    let b = dir.0.join("b.png");
+    DynamicImage::new_rgb8(160, 90).save(&a).unwrap();
+    DynamicImage::new_rgb8(45, 80).save(&b).unwrap();
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.library.book.notes.entry(b).or_default().rotation = 1;
+    app.view(0);
+    app.opts.display.keep_zoom = true;
+    app.zoom = 12.;
+    app.pan = vec2(96., -36.);
+    app.browse(1);
+    assert_eq!(app.zoom, 12.);
+    assert!((app.pan - vec2(48., -18.)).length() < 0.01);
+    app.browse(-1);
+    assert!((app.pan - vec2(96., -36.)).length() < 0.01);
+    app.action(&ctx, Cmd::Wall).unwrap();
+    app.view(1);
+    assert_eq!(app.zoom, 0.);
+    assert_eq!(app.pan, Vec2::ZERO);
+    app.zoom = 8.;
+    app.opts.display.keep_zoom = false;
+    app.browse(-1);
+    assert_eq!(app.zoom, 0.);
+    let opts: Options = serde_json::from_str(r#"{"display":{"smooth":true}}"#).unwrap();
+    assert!(!opts.display.keep_zoom);
+}
+
+#[test]
+fn page_4k_paints_preloaded_target_on_input_frame() {
+    let dir = Directory::new();
+    let a = dir.0.join("a.jpg");
+    let b = dir.0.join("b.jpg");
+    DynamicImage::new_rgb8(3840, 2160).save(&a).unwrap();
+    fs::copy(&a, &b).unwrap();
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(
+        &ctx,
+        Options {
+            wheel: wheel::Action::Navigate,
+            ..Default::default()
+        },
+        dir.0.clone(),
+    );
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.view(0);
+    let deadline = Instant::now() + Duration::from_secs(12);
+    let texture = loop {
+        app.loader.poll(&ctx);
+        if let Some(result) = app.loader.get(&b, true) {
+            break result.unwrap();
+        }
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(5));
+    };
+    let out = wheel_frame(&mut app, &ctx, MouseWheelUnit::Line, -1.);
+    assert_eq!(app.current, Some(1));
+    assert!(
+        out.shapes
+            .iter()
+            .any(|s| matches!(&s.shape,Shape::Mesh(m) if m.texture_id==texture.id()))
+    );
+}
+
+#[test]
+fn feature_switches_default_off_and_preserve_records() {
+    let old: Options =
+        serde_json::from_str(r#"{"display":{"scale":"Fit","tools":{"prefetch":true}}}"#).unwrap();
+    assert_eq!(old.display.features, Features::default());
+    let ctx = Context::default();
+    let dir = Directory::new();
+    let file = dir.0.join("photo.jpg");
+    DynamicImage::new_rgb8(40, 20).save(&file).unwrap();
+    let mut app = Gallery::start(&ctx, old, dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.view(0);
+    let change = Cmd::Label(organize::Change::Rating(5));
+    for cmd in [Cmd::Mark, Cmd::Albums, Cmd::Similar, Cmd::Star, change] {
+        app.action(&ctx, cmd).unwrap();
+        assert!(app.dialog.is_none());
+    }
+    assert!(app.library.stars.is_empty() && app.library.book.notes.is_empty());
+    assert!(
+        app.opts
+            .display
+            .features
+            .allows(Cmd::Label(organize::Change::Rotate))
+    );
+    assert!(app.opts.display.features.allows(Cmd::Filter));
+    let on = Features {
+        favorites: true,
+        albums: true,
+        ratings: true,
+        similar: false,
+    };
+    app.opts.display.features = on;
+    Preferences::of(&app.opts).store(&dir.0).unwrap();
+    let mut restored = Options::default();
+    Preferences::read(&dir.0).unwrap().apply(&mut restored);
+    assert_eq!(restored.display.features, on);
+    app.action(&ctx, change).unwrap();
+    app.action(&ctx, Cmd::Star).unwrap();
+    app.library
+        .book
+        .albums
+        .insert("Album".into(), HashSet::from([file.clone()]));
+    app.opts.display.features = Features::default();
+    app.action(&ctx, Cmd::Star).unwrap();
+    app.action(&ctx, Cmd::Label(organize::Change::Rating(0)))
+        .unwrap();
+    assert!(app.library.stars.contains(&file));
+    assert!(app.library.book.albums["Album"].contains(&file));
+    assert_eq!(app.library.book.note(&file).stars, 5);
 }

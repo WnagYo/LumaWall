@@ -6,13 +6,24 @@ LumaWall is a local photo viewer for Windows, macOS and Linux, built with Rust a
 
 ![LumaWall in English with sample illustrations and dates](docs/english.png)
 
-On wider windows, use the sidebar for favorites, batch tools, slideshows and settings. Click the sidebar icon to collapse it. LumaWall remembers this choice. Narrow windows and Edge mode hide the sidebar automatically. Select **Appearance** or click the sun icon to change themes.
+On wider windows, use the sidebar for comparison, batch tools, slideshows and settings. Click the sidebar icon to collapse it. LumaWall remembers this choice. Narrow windows and Edge mode hide the sidebar automatically. Select **Appearance** or click the sun icon to change themes.
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Feature switches and browsing large images in 1.9.0
+
+Open [Settings → Features](https://github.com/WnagYo/LumaWall/blob/main/docs/features-settings-en.png) to enable Favorites, Albums, Similar photos, or Ratings and labels independently. **All four are off by default**, including on upgrades from 1.8.
+
+Turning a feature off hides its controls and disables its shortcuts and middle-button actions. Existing favorites, albums, ratings and tags remain in the local library. Turn the feature back on to see them. Similar photos still protects favorites, picks and four- or five-star photos. Rotation, basic filters and exact duplicate detection remain available.
+
+- When you open a file directly, LumaWall reads its immediate neighbors first. Early page turns wait for the target to become available. Sorting by date or location requires the folder scan to finish.
+- Choose **Settings → Viewer → Mouse wheel → Browse**. Short wheel inputs can start a turn, and closely spaced half ticks combine into one step. Ctrl + wheel zooms. Over the filmstrip, the wheel scrolls thumbnails.
+- Enable **Keep zoom and position** in Viewer settings or the bottom wheel menu to carry manual magnification and relative focus across photos where possible. This is off by default. Returning to the gallery resets the view.
+- Build with `cargo build --release --locked --features preview`. The preview keeps preferences, caches and library data in a separate `LumaWall-Preview` folder and defaults to wheel browsing on first launch. File operations still affect the original files.
+
 ## Organizing and filtering photos in 1.8.0
 
-Select photos in the gallery or open one in the viewer. Press `L` to [rate and label](https://github.com/WnagYo/LumaWall/blob/main/docs/rate-en.png), then `S` to narrow down your selection and `A` to add it to an album.
+Enable the relevant features first, then select photos in the gallery or open one in the viewer. Press `L` to [rate and label](https://github.com/WnagYo/LumaWall/blob/main/docs/rate-en.png), then `S` to narrow down your selection and `A` to add it to an album.
 
 | Default keys | Action |
 | --- | --- |

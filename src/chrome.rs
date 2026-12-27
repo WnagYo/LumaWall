@@ -187,120 +187,99 @@ impl Gallery {
         {
             self.opts.compact = true;
         }
-        for (fav, icon, label) in [
-            (false, Icon::Grid, tr("照片墙", "Gallery")),
-            (true, Icon::Heart, tr("我的收藏", "Favorites")),
-        ] {
+        let features = self.opts.display.features;
+        let mut cy = y + 55.;
+        if nav(
+            ui,
+            cy,
+            Icon::Grid,
+            tr("照片墙", "Gallery"),
+            !self.starred && self.desk.album.is_none(),
+        )
+        .clicked()
+        {
+            self.switch_collection(ui.ctx(), false);
+        }
+        if features.favorites {
+            cy += 43.;
             if nav(
                 ui,
-                y + 55. + if fav { 43. } else { 0. },
-                icon,
-                label,
-                self.desk.album.is_none() && self.starred == fav,
+                cy,
+                Icon::Heart,
+                tr("我的收藏", "Favorites"),
+                self.starred,
             )
             .clicked()
             {
-                self.switch_collection(ui.ctx(), fav);
+                self.switch_collection(ui.ctx(), true);
             }
         }
-        let h = r.height();
-        if nav(
-            ui,
-            y + 141.,
-            Icon::Album,
-            tr("我的相册", "Albums"),
-            self.desk.album.is_some(),
-        )
-        .clicked()
-        {
-            self.cmd = Some(Cmd::Albums)
+        if features.albums {
+            cy += 43.;
+            if nav(
+                ui,
+                cy,
+                Icon::Album,
+                tr("我的相册", "Albums"),
+                self.desk.album.is_some(),
+            )
+            .clicked()
+            {
+                self.cmd = Some(Cmd::Albums);
+            }
         }
         p.hline(
             x + 22. ..=r.right() - 22.,
-            y + 171.,
+            cy + 30.,
             Stroke::new(1_f32, t.rule()),
         );
-        if nav(
-            ui,
-            y + 202.,
-            Icon::Label,
-            tr("评分与标记", "Rate & label"),
-            false,
-        )
-        .clicked()
-        {
-            self.cmd = Some(Cmd::Mark)
-        }
-        if nav(
-            ui,
-            y + 245.,
-            Icon::Similar,
-            tr("相似图片", "Similar photos"),
-            false,
-        )
-        .clicked()
-        {
-            self.cmd = Some(Cmd::Similar)
-        }
-        if h >= 515.
-            && nav(
-                ui,
-                y + 288.,
-                Icon::Compare,
-                tr("双图对比", "Compare"),
-                false,
-            )
-            .clicked()
-        {
-            self.cmd = Some(Cmd::Compare)
-        }
-        if h >= 558.
-            && nav(
-                ui,
-                y + 331.,
+        cy += 61.;
+        let bottom = r.bottom() - 185.;
+        for (cmd, icon, label) in [
+            (Cmd::Mark, Icon::Label, tr("评分与标记", "Rate & label")),
+            (
+                Cmd::Similar,
+                Icon::Similar,
+                tr("相似图片", "Similar photos"),
+            ),
+            (Cmd::Compare, Icon::Compare, tr("双图对比", "Compare")),
+            (
+                Cmd::Duplicates,
                 Icon::Copy,
                 tr("查找重复图片", "Find duplicates"),
-                false,
-            )
-            .clicked()
-        {
-            self.cmd = Some(Cmd::Duplicates)
+            ),
+        ] {
+            if features.allows(cmd) && cy <= bottom {
+                if nav(ui, cy, icon, label, false).clicked() {
+                    self.cmd = Some(cmd);
+                }
+                cy += 43.;
+            }
         }
-        if h >= 601. {
-            let b = nav(
-                ui,
-                y + 374.,
-                Icon::Layers,
-                tr("批量处理", "Batch tools"),
-                false,
-            );
+        if cy <= bottom {
+            let b = nav(ui, cy, Icon::Layers, tr("批量处理", "Batch tools"), false);
             popup(ui, &b, |ui| batch(ui, &mut self.cmd));
+            cy += 43.;
         }
-        if h >= 644. && self.opts.history {
+        if cy <= bottom && self.opts.history {
             let b = nav(
                 ui,
-                y + 417.,
+                cy,
                 Icon::Folder,
                 tr("最近打开", "Recent folders"),
                 false,
             );
             self.recent_menu(ui, &b);
+            cy += 43.;
         }
-        if h >= 687. && nav(ui, y + 460., Icon::Play, tr("幻灯片", "Slideshow"), false).clicked()
-        {
-            self.cmd = Some(Cmd::Play)
-        }
-        if h >= 730.
-            && nav(
-                ui,
-                y + 503.,
-                Icon::Image,
-                tr("打开图片", "Open image"),
-                false,
-            )
-            .clicked()
-        {
-            self.cmd = Some(Cmd::Open)
+        for (cmd, icon, label) in [
+            (Cmd::Play, Icon::Play, tr("幻灯片", "Slideshow")),
+            (Cmd::Open, Icon::Image, tr("打开图片", "Open image")),
+        ] {
+            if cy <= bottom && nav(ui, cy, icon, label, false).clicked() {
+                self.cmd = Some(cmd);
+            }
+            cy += 43.;
         }
         let b = nav(
             ui,
@@ -322,12 +301,16 @@ impl Gallery {
             self.cmd = Some(Cmd::Settings)
         }
         let b = nav(ui, r.bottom() - 39., Icon::More, tr("更多", "More"), false);
-        popup(ui, &b, |ui| more(ui, &mut self.cmd, self.top));
+        popup(ui, &b, |ui| {
+            more(ui, &mut self.cmd, self.top, self.opts.display.features)
+        });
     }
     fn shared_tools(&mut self, ui: &mut Ui, right: f32, y: f32) {
         let t = self.opts.theme;
         let b = Bar { ui, t }.tool(right - 17., y, Icon::More, tr("更多操作", "More"), false);
-        popup(ui, &b, |ui| more(ui, &mut self.cmd, self.top));
+        popup(ui, &b, |ui| {
+            more(ui, &mut self.cmd, self.top, self.opts.display.features)
+        });
         if (Bar { ui, t })
             .tool(
                 right - 55.,
@@ -380,21 +363,23 @@ impl Gallery {
                 start += 36.;
             }
             self.shared_tools(ui, right, y);
-            if (Bar { ui, t })
-                .tool(
-                    right - 131.,
-                    y,
-                    Icon::Heart,
-                    tr("我的收藏", "Favorites"),
-                    self.starred,
-                )
-                .clicked()
+            let favorites = self.opts.display.features.favorites;
+            if favorites
+                && (Bar { ui, t })
+                    .tool(
+                        right - 131.,
+                        y,
+                        Icon::Heart,
+                        tr("我的收藏", "Favorites"),
+                        self.starred,
+                    )
+                    .clicked()
             {
                 self.switch_collection(ui.ctx(), !self.starred);
             }
             if (Bar { ui, t })
                 .tool(
-                    right - 169.,
+                    right - if favorites { 169. } else { 131. },
                     y,
                     Icon::Image,
                     tr("打开图片", "Open image"),
@@ -404,7 +389,7 @@ impl Gallery {
             {
                 self.cmd = Some(Cmd::Open)
             }
-            end -= 198.;
+            end -= if favorites { 198. } else { 160. };
         }
         let compact = r.width() < 940. && !side;
         let w = if compact { 38. } else { 128. };
@@ -812,25 +797,28 @@ impl Gallery {
         let fav = self.opts.stars.contains(&it.path);
         let step = if r.width() < 860. { 34. } else { 39. };
         let right = end - 122.;
-        if b.tool(
-            right - step * 4. - 17.,
-            y,
-            Icon::Label,
-            tr("评分与标记", "Rate & label"),
-            self.library.book.note(&it.path) != &organize::Note::default(),
-        )
-        .clicked()
+        let features = self.opts.display.features;
+        if features.ratings
+            && b.tool(
+                right - step * if features.favorites { 4. } else { 3. } - 17.,
+                y,
+                Icon::Label,
+                tr("评分与标记", "Rate & label"),
+                self.library.book.note(&it.path) != &organize::Note::default(),
+            )
+            .clicked()
         {
             self.cmd = Some(Cmd::Mark)
         }
-        if b.tool(
-            right - step * 3. - 17.,
-            y,
-            Icon::Heart,
-            tr("收藏", "Favorite"),
-            fav,
-        )
-        .clicked()
+        if features.favorites
+            && b.tool(
+                right - step * 3. - 17.,
+                y,
+                Icon::Heart,
+                tr("收藏", "Favorite"),
+                fav,
+            )
+            .clicked()
         {
             self.cmd = Some(Cmd::Star)
         }
@@ -863,7 +851,9 @@ impl Gallery {
             tr("图片工具", "Photo tools"),
             false,
         );
-        popup(ui, &tools, |ui| context(ui, &mut self.cmd));
+        popup(ui, &tools, |ui| {
+            context(ui, &mut self.cmd, self.opts.display.features)
+        });
         p.vline(end - 116., y - 10. ..=y + 10., Stroke::new(1_f32, t.rule()));
         self.shared_tools(ui, end, y);
     }
@@ -1046,6 +1036,10 @@ impl Gallery {
                 }
             }
             ui.separator();
+            ui.checkbox(
+                &mut self.opts.display.keep_zoom,
+                tr("翻页保留缩放和位置", "Keep zoom and position"),
+            );
             ui.label(
                 RichText::new(tr("Ctrl + 滚轮始终缩放", "Ctrl + wheel always zooms"))
                     .size(12.)

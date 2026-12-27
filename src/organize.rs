@@ -337,6 +337,7 @@ impl Gallery {
             });
             ui.horizontal(|ui|{
                 for (cmd,label) in [(Cmd::Mark,tr("评分与标记","Rate & label")),(Cmd::Albums,tr("我的相册","Albums")),(Cmd::Filter,tr("智能筛选","Filters"))]{
+                    if !self.opts.display.features.allows(cmd){continue;}
                     if ui.selectable_label(c==cmd,label).clicked()&&c!=cmd{next=Some(cmd);}
                 }
             });
@@ -393,6 +394,7 @@ impl Gallery {
                         let d=&mut self.desk.draft;
                         let formats=&self.desk.formats;
                         Grid::new("filter-grid").min_col_width(105.).spacing(vec2(16.,13.)).show(ui,|ui|{
+                            if self.opts.display.features.ratings {
                             ui.label(tr("最低评分","Rating from"));ui.horizontal(|ui|{
                                 for k in 0..=5{ui.selectable_value(&mut d.stars,k,if k==0{tr("全部","Any").to_string()}else{format!("{k} ★")});}
                             });ui.end_row();
@@ -403,6 +405,7 @@ impl Gallery {
                                 ui.selectable_value(&mut d.color,0,tr("全部","Any"));
                                 for k in 1..=5u8{ui.selectable_value(&mut d.color,k,RichText::new("●").size(18.).color(palette(k))).on_hover_text(colors()[k as usize]);}
                             });ui.end_row();
+                            }
                             ui.label(tr("图片方向","Orientation"));ui.horizontal(|ui|{
                                 for (i,v) in [tr("全部","Any"),tr("横图","Landscape"),tr("竖图","Portrait"),tr("方图","Square")].iter().enumerate(){ui.selectable_value(&mut d.direction,i as u8,*v);}
                             });ui.end_row();
@@ -419,8 +422,11 @@ impl Gallery {
                             ui.label(tr("照片日期","Date"));ui.horizontal(|ui|{
                                 for field in [&mut d.from,&mut d.to]{ui.add(TextEdit::singleline(field).desired_width(140.).hint_text("YYYY-MM-DD"));}
                             });ui.end_row();
-                            for (label,field) in [(tr("拍摄地点","Place"),&mut d.place),(tr("相机或镜头","Camera / lens"),&mut d.camera),(tr("文字标签","Tags"),&mut d.tag)]{
+                            for (label,field) in [(tr("拍摄地点","Place"),&mut d.place),(tr("相机或镜头","Camera / lens"),&mut d.camera)]{
                                 ui.label(label);ui.add(TextEdit::singleline(field).desired_width(320.));ui.end_row();
+                            }
+                            if self.opts.display.features.ratings {
+                                ui.label(tr("文字标签","Tags"));ui.add(TextEdit::singleline(&mut d.tag).desired_width(320.));ui.end_row();
                             }
                         });
                     }

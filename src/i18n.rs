@@ -48,7 +48,11 @@ impl Language {
             Self::English => true,
         };
         ENGLISH.store(en, Ordering::Relaxed);
-        let title = tr("映廊  ·  LumaWall", "LumaWall");
+        let title = if cfg!(feature = "preview") {
+            tr("映廊  ·  本地预览", "LumaWall Preview")
+        } else {
+            tr("映廊  ·  LumaWall", "LumaWall")
+        };
         ctx.send_viewport_cmd(ViewportCommand::Title(format!(
             "{title}  {}",
             env!("CARGO_PKG_VERSION")

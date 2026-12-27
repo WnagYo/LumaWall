@@ -171,9 +171,52 @@ impl Preferences {
     }
 }
 impl Gallery {
+    pub fn check_collection(&mut self, ctx: &Context) {
+        let f = self.opts.display.features;
+        if (!f.favorites && self.starred || !f.albums && self.desk.album.is_some())
+            && matches!(self.dialog, None | Some(Cmd::Settings))
+            && self.comparison.is_none()
+        {
+            self.switch_collection(ctx, false);
+        }
+    }
+    fn features_changed(&mut self, ctx: &Context) {
+        let f = self.opts.display.features;
+        // An already confirmed move must finish updating the library.
+        if !self.similar.as_ref().is_some_and(|s| s.moving) {
+            if self.dialog.is_some_and(|c| !f.allows(c)) {
+                self.dialog = None;
+            }
+            if !f.similar {
+                self.similar = None;
+            }
+        }
+        if f.ratings != self.last_view.display.features.ratings {
+            if !f.ratings {
+                for filter in [&mut self.desk.filter, &mut self.desk.draft] {
+                    filter.stars = 0;
+                    filter.color = 0;
+                    filter.flag = 0;
+                    filter.tag.clear();
+                }
+            }
+            self.filter();
+            if self.current.is_some_and(|i| !self.order.contains(&i)) {
+                self.search.clear();
+                self.filter();
+            }
+        }
+        self.check_collection(ctx);
+    }
     pub fn sync_view(&mut self, ctx: &Context) {
         let view = Preferences::of(&self.opts);
         if view != self.last_view {
+            if view.display.features != self.last_view.display.features {
+                self.features_changed(ctx);
+            }
+            if view.wheel != self.last_view.wheel {
+                self.paging = wheel::Paging::default();
+            }
             if view.display.scale != self.last_view.display.scale {
                 self.motion.reset();
                 self.zoom = 0.;
@@ -202,6 +245,9 @@ impl Gallery {
                     self.pan = Vec2::ZERO;
                 }
                 other.apply(&mut self.opts);
+                if other.display.features != self.last_view.display.features {
+                    self.features_changed(ctx);
+                }
                 if other.autoplay != self.last_view.autoplay {
                     if let Some(p) = self
                         .player
@@ -217,6 +263,7 @@ impl Gallery {
                 }
                 self.last_view = other;
                 self.wheel = wheel::Wheel::default();
+                self.paging = wheel::Paging::default();
                 other.theme.set(ctx);
                 ctx.request_repaint();
             }

@@ -108,7 +108,7 @@ fn rule(ui: &mut Ui) {
         ui.visuals().window_stroke,
     );
 }
-fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, rows: &[(&str, &str, Cmd)]) {
+fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, features: Features, rows: &[(&str, &str, Cmd)]) {
     ui.spacing_mut().item_spacing.y = 0.;
     ui.set_width(252.);
     let h = ((ui.ctx().screen_rect().height() - 76.) / 17.)
@@ -119,6 +119,9 @@ fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, rows: &[(&str, &str, Cmd)]) {
         .data(|data| data.get_temp::<bindings::Bindings>(Id::new("shortcuts")))
         .unwrap_or_default();
     for &(s, k, c) in rows {
+        if !features.allows(c) {
+            continue;
+        }
         let k = bindings.hint(c).unwrap_or(k);
         if s.is_empty() {
             rule(ui);
@@ -178,6 +181,7 @@ pub(super) fn batch(ui: &mut Ui, cmd: &mut Option<Cmd>) {
     menu(
         ui,
         cmd,
+        Features::default(),
         &[
             (
                 tr("批量图片转换", "Batch convert"),
@@ -203,10 +207,11 @@ pub(super) fn batch(ui: &mut Ui, cmd: &mut Option<Cmd>) {
         ],
     );
 }
-pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
+pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool, features: Features) {
     menu(
         ui,
         cmd,
+        features,
         &[
             (
                 if top {
@@ -237,6 +242,7 @@ pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
     menu(
         ui,
         cmd,
+        features,
         &[
             (tr("设置…", "Settings…"), "", Settings),
             (tr("检查更新", "Check for updates"), "", Updates),
@@ -244,10 +250,11 @@ pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
         ],
     );
 }
-pub(super) fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
+pub(super) fn context(ui: &mut Ui, cmd: &mut Option<Cmd>, features: Features) {
     menu(
         ui,
         cmd,
+        features,
         &[
             (tr("复制", "Copy"), "Ctrl+C", Copy),
             (tr("评分与标记", "Rate & label"), "L", Mark),
@@ -522,7 +529,7 @@ impl Gallery {
                         let fav = self.opts.stars.contains(&it.path);
                         let heart =
                             Rect::from_min_size(r.right_top() + vec2(-40., 7.), vec2(33., 31.));
-                        if fav || hover {
+                        if self.opts.display.features.favorites && (fav || hover) {
                             p.circle_filled(heart.center(), 15., Color32::from_black_alpha(130));
                             controls::draw(
                                 &p,
@@ -532,7 +539,9 @@ impl Gallery {
                             );
                         }
                         if selected || hover {
-                            organize::badge(&p, r, self.library.book.note(&it.path));
+                            if self.opts.display.features.ratings {
+                                organize::badge(&p, r, self.library.book.note(&it.path));
+                            }
                             p.rect_stroke(
                                 r,
                                 style.radius,
@@ -542,7 +551,8 @@ impl Gallery {
                         }
                         if response.clicked() {
                             let mods = ui.input(|i| i.modifiers);
-                            if !self.select_mode
+                            if self.opts.display.features.favorites
+                                && !self.select_mode
                                 && !mods.command
                                 && !mods.shift
                                 && response
@@ -574,7 +584,9 @@ impl Gallery {
                             }
                             self.anchor = Some(id);
                         }
-                        response.context_menu(|ui| context(ui, &mut self.cmd));
+                        response.context_menu(|ui| {
+                            context(ui, &mut self.cmd, self.opts.display.features)
+                        });
                         if hover && r.height() <= 58. {
                             response.on_hover_text(format!(
                                 "{}  ·  {}  {}",
@@ -606,19 +618,35 @@ impl Gallery {
     }
 
     pub fn viewer(&mut self, ui: &mut Ui) {
-        let id = self.current.unwrap();
-        let pos = self.order.iter().position(|&v| v == id).unwrap_or(0);
         let theme = self.opts.theme;
         let auto_hide = self.opts.auto_hide_bars;
         let photo = ui.id().with("photo");
         let mut canvas = ui.max_rect();
-        if self.details {
+        let panel = self.details.then(|| {
             let mut panel = canvas;
             panel.min.x = panel.right() - (panel.width() * 0.27).clamp(278., 330.);
             canvas.max.x = panel.min.x;
+            panel
+        });
+        let (hit, r, strip) = self.layout_film(ui, canvas, photo);
+        let interactive = ui.is_enabled()
+            && !ui.memory(|m| m.any_popup_open())
+            && ui.input(|i| i.pointer.hover_pos().is_none_or(|pt| hit.contains(pt)));
+        let navigate = self.opts.wheel == wheel::Action::Navigate;
+        if interactive && navigate {
+            let turn = ui.input(|i| self.paging.pages(&i.events, i.time));
+            if turn != 0 {
+                self.browse(turn);
+                ui.ctx().request_repaint();
+            }
+        }
+        // Resolve the current item after the wheel, before scheduling any
+        // textures or drawing the header, metadata, navigator and filmstrip.
+        let id = self.current.unwrap();
+        let pos = self.order.iter().position(|&v| v == id).unwrap_or(0);
+        if let Some(panel) = panel {
             self.details_panel(ui, panel, id);
         }
-        let (hit, r, strip) = self.layout_film(ui, canvas, photo);
         let idle = self.hide_pointer(ui, hit);
         let it = &self.items[id];
         let response = ui.interact(hit, photo, Sense::click_and_drag());
@@ -656,15 +684,7 @@ impl Gallery {
             }
         }
         let zoom = if self.zoom == 0. { natural } else { self.zoom };
-        let mut turn = 0;
-        if ui.is_enabled()
-            && !ui.memory(|m| m.any_popup_open())
-            && ui.input(|i| i.pointer.hover_pos().is_none_or(|pt| hit.contains(pt)))
-        {
-            let navigate = self.opts.wheel == wheel::Action::Navigate;
-            if navigate {
-                turn = ui.input(|i| self.wheel.steps(&i.events, i.time, false));
-            }
+        if interactive {
             let delta = ui.input(|i| {
                 i.zoom_delta().ln() * 200.
                     + if navigate {
@@ -790,7 +810,41 @@ impl Gallery {
                 Spinner::new(),
             );
         }
-        response.context_menu(|ui| context(ui, &mut self.cmd));
+        // Slow reads should never look like an ignored scroll. Keep the
+        // normal full-image view unobstructed on cache hits.
+        if self.paging.pending != 0
+            || (pending && self.tick.elapsed() >= Duration::from_millis(120))
+        {
+            let text = if self.paging.pending != 0 {
+                if self.paging.pending > 0 {
+                    tr("正在查找下一张…", "Finding next photo…").to_owned()
+                } else {
+                    tr("正在查找上一张…", "Finding previous photo…").to_owned()
+                }
+            } else {
+                format!(
+                    "{} / {}    ·    {}",
+                    pos + 1,
+                    self.order.len(),
+                    it.display_name()
+                )
+            };
+            let mut job =
+                text::LayoutJob::simple_singleline(text, FontId::proportional(13.), Color32::WHITE);
+            job.wrap = text::TextWrapping::truncate_at_width((hit.width() - 50.).clamp(80., 420.));
+            let galley = p.layout_job(job);
+            let rect = Rect::from_center_size(
+                hit.center_bottom() - vec2(0., 36.),
+                galley.size() + vec2(28., 16.),
+            );
+            p.rect_filled(rect, 12, Color32::from_black_alpha(175));
+            p.galley(rect.min + vec2(14., 8.), galley, Color32::WHITE);
+        } else if pending {
+            ui.ctx().request_repaint_after(
+                Duration::from_millis(120).saturating_sub(self.tick.elapsed()),
+            );
+        }
+        response.context_menu(|ui| context(ui, &mut self.cmd, self.opts.display.features));
 
         if let Some(mouse) = ui
             .input(|i| i.pointer.hover_pos())
@@ -830,10 +884,6 @@ impl Gallery {
         if let Some(area) = strip {
             self.filmstrip(ui, area, pos);
         }
-        if turn != 0 {
-            self.step(-(turn as isize));
-            ui.ctx().request_repaint();
-        }
     }
     pub fn keys(&mut self, ctx: &Context) {
         if ctx.wants_keyboard_input() || ctx.memory(|m| m.any_popup_open()) {
@@ -855,7 +905,12 @@ impl Gallery {
                 .unwrap_or(i.modifiers)
         });
         if !m.command && !m.alt {
-            if let Some(cmd) = self.opts.bindings.lookup(ctx, self.current.is_some()) {
+            if let Some(cmd) = self
+                .opts
+                .bindings
+                .lookup(ctx, self.current.is_some())
+                .filter(|&c| self.opts.display.features.allows(c))
+            {
                 self.cmd = Some(cmd);
                 return;
             }

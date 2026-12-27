@@ -69,11 +69,33 @@ impl Scale {
         }
     }
 }
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Features {
+    pub favorites: bool,
+    pub albums: bool,
+    pub similar: bool,
+    pub ratings: bool,
+}
+impl Features {
+    pub fn allows(self, cmd: Cmd) -> bool {
+        match cmd {
+            Cmd::Star => self.favorites,
+            Cmd::Albums => self.albums,
+            Cmd::Similar => self.similar,
+            Cmd::Label(organize::Change::Rotate) => true,
+            Cmd::Mark | Cmd::Label(_) => self.ratings,
+            _ => true,
+        }
+    }
+}
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Display {
+    pub features: Features,
     pub scale: Scale,
     pub double_zoom: bool,
+    pub keep_zoom: bool,
     pub smooth: bool,
     pub idle_cursor: bool,
     pub disk: bool,
@@ -83,8 +105,10 @@ pub struct Display {
 impl Default for Display {
     fn default() -> Self {
         Self {
+            features: Features::default(),
             scale: Scale::Fit,
             double_zoom: false,
+            keep_zoom: false,
             smooth: true,
             idle_cursor: true,
             disk: true,

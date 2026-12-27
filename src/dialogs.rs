@@ -16,7 +16,11 @@ impl Gallery {
             return;
         }
         if c == Cmd::Bindings {
-            if self.opts.bindings.show(ctx, self.opts.theme) {
+            if self
+                .opts
+                .bindings
+                .show(ctx, self.opts.theme, self.opts.display.features)
+            {
                 ctx.data_mut(|data| {
                     data.insert_temp(Id::new("shortcuts"), self.opts.bindings.clone())
                 });
@@ -80,17 +84,13 @@ impl Gallery {
                         ui.label(RichText::new(format!("{}    {}",tr("映廊  LumaWall","LumaWall"),env!("CARGO_PKG_VERSION"))).font(ui::title_font(15.)));
                         ui.label(tr("单击照片看大图，右键打开图片工具。动图支持暂停和继续。","Click to view a photo. Right-click for tools. Pause or resume animations in the viewer."));
                         Grid::new("keys").num_columns(2).min_col_width(158.).spacing(vec2(20.,9.)).show(ui,|ui|{
+                            let features=self.opts.display.features;
                             for (key,label) in [
                                 ("← / →",tr("上一张 / 下一张","Previous / next")),
                                 ("F11",tr("全屏","Full screen")),
                                 (tr("空格","Space"),tr("幻灯片","Slideshow")),
                                 ("Esc",tr("返回","Back")),
-                                (self.opts.bindings.hint(Cmd::Mark).unwrap(),tr("评分与标记","Rate & label")),
-                                (self.opts.bindings.hint(Cmd::Albums).unwrap(),tr("我的相册","Albums")),
                                 (self.opts.bindings.hint(Cmd::Filter).unwrap(),tr("智能筛选","Filters")),
-                                (self.opts.bindings.hint(Cmd::Similar).unwrap(),tr("相似图片","Similar photos")),
-                                ("1–5 / 0",tr("评分 / 清除","Rate / clear rating")),
-                                ("6–9",tr("颜色标签","Color labels")),
                                 (self.opts.bindings.hint(Cmd::Info).unwrap(),tr("图片信息","Photo information")),
                                 ("F",tr("常驻 / 自动隐藏胶片栏","Pin / auto-hide filmstrip")),
                                 (self.opts.bindings.hint(Cmd::Compare).unwrap(),tr("双图对比","Compare photos")),
@@ -104,7 +104,14 @@ impl Gallery {
                                 ("Ctrl + E",tr("修改尺寸","Resize")),
                                 ("Ctrl + Alt + P",tr("裁剪","Crop")),
                                 ("Ctrl + P",tr("高级打印","Advanced print")),
-                            ]{ui.label(RichText::new(key).color(muted).size(13.));ui.label(label);ui.end_row();}
+                            ].into_iter().chain([
+                                (Cmd::Star,tr("收藏","Favorite")),
+                                (Cmd::Mark,tr("评分与标记","Rate & label")),
+                                (Cmd::Albums,tr("我的相册","Albums")),
+                                (Cmd::Similar,tr("相似图片","Similar photos")),
+                            ].into_iter().filter(|(cmd,_)|features.allows(*cmd)).map(|(cmd,label)|(self.opts.bindings.hint(cmd).unwrap(),label)))
+                            .chain([("1–5 / 0",tr("评分 / 清除","Rate / clear rating")),("6–9",tr("颜色标签","Color labels"))].into_iter().filter(|_|features.ratings))
+                            {ui.label(RichText::new(key).color(muted).size(13.));ui.label(label);ui.end_row();}
                         });
                         ui.separator();
                         ui.label(RichText::new(tr("地点为附近城市，示例照片使用演示信息。","Locations are estimates. Sample metadata is illustrative.")).size(12.).color(muted));

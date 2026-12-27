@@ -142,6 +142,8 @@ impl Gallery {
         }
         self.items.retain(|it| !changes.removed.contains(&it.path));
         self.items.append(&mut changes.loaded);
+        // The watcher sorts the complete list, replacing the initial scan ranks.
+        self.wanted = None;
         self.items
             .sort_by(|a, b| natord::compare(&name(&a.path), &name(&b.path)));
         if !changes.removed.is_empty() {
