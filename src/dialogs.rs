@@ -7,6 +7,35 @@ impl Gallery {
             self.settings(ctx);
             return;
         }
+        if matches!(c, Cmd::Mark | Cmd::Albums | Cmd::Filter) {
+            self.desk_ui(ctx, c);
+            return;
+        }
+        if c == Cmd::Updates {
+            self.update_dialog(ctx);
+            return;
+        }
+        if c == Cmd::Bindings {
+            if self.opts.bindings.show(ctx, self.opts.theme) {
+                ctx.data_mut(|data| {
+                    data.insert_temp(Id::new("shortcuts"), self.opts.bindings.clone())
+                });
+                self.opts.save();
+                self.dialog = None;
+            }
+            return;
+        }
+        if c == Cmd::Similar {
+            if let Some(mut scan) = self.similar.take() {
+                if scan.show(self, ctx) {
+                    self.similar = Some(scan)
+                } else {
+                    self.dialog = None;
+                    self.opts.save();
+                }
+            }
+            return;
+        }
         if c == Cmd::Duplicates {
             if let Some(mut scan) = self.duplicates.take() {
                 if scan.show(ctx, self) {
@@ -56,11 +85,17 @@ impl Gallery {
                                 ("F11",tr("全屏","Full screen")),
                                 (tr("空格","Space"),tr("幻灯片","Slideshow")),
                                 ("Esc",tr("返回","Back")),
-                                ("I",tr("图片信息","Photo information")),
+                                (self.opts.bindings.hint(Cmd::Mark).unwrap(),tr("评分与标记","Rate & label")),
+                                (self.opts.bindings.hint(Cmd::Albums).unwrap(),tr("我的相册","Albums")),
+                                (self.opts.bindings.hint(Cmd::Filter).unwrap(),tr("智能筛选","Filters")),
+                                (self.opts.bindings.hint(Cmd::Similar).unwrap(),tr("相似图片","Similar photos")),
+                                ("1–5 / 0",tr("评分 / 清除","Rate / clear rating")),
+                                ("6–9",tr("颜色标签","Color labels")),
+                                (self.opts.bindings.hint(Cmd::Info).unwrap(),tr("图片信息","Photo information")),
                                 ("F",tr("常驻 / 自动隐藏胶片栏","Pin / auto-hide filmstrip")),
-                                ("C",tr("双图对比","Compare photos")),
+                                (self.opts.bindings.hint(Cmd::Compare).unwrap(),tr("双图对比","Compare photos")),
                                 ("Ctrl + D",tr("查找重复图片","Find duplicates")),
-                                ("T",tr("窗口置顶","Always on top")),
+                                (self.opts.bindings.hint(Cmd::Top).unwrap(),tr("窗口置顶","Always on top")),
                                 ("F5",tr("重新扫描","Rescan")),
                                 (tr("Ctrl + 滚轮","Ctrl + wheel"),tr("缩放图片或照片墙","Zoom photo or gallery")),
                                 (tr("Ctrl / Shift + 单击","Ctrl / Shift + click"),tr("多选 / 连选","Select / select range")),
@@ -80,7 +115,7 @@ impl Gallery {
                         ui.label(fmt_tr!("将「{}」移至系统回收站？", "Move “{}” to the trash?",name(&self.items[i].path)));
                         if ui.button(RichText::new(tr("确认移至回收站", "Move to trash")).color(Color32::LIGHT_RED)).clicked(){
                             match trash::delete(&self.items[i].path){
-                                Ok(())=>{self.update_favorite(&self.items[i].path.clone(),None);refresh=true;finish=true;}
+                                Ok(())=>{let path=self.items[i].path.clone();if let Err(e)=self.library.change(|lib|lib.book.move_path(&path,None)){self.notify(e.to_string());}self.update_favorite(&path,None);refresh=true;finish=true;}
                                 Err(e)=>self.notify(e.to_string())
                             }
                         }
@@ -151,6 +186,12 @@ impl Gallery {
                 return Err(tr("目标文件已存在", "The destination file already exists.").into());
             }
             fs::rename(src, &dst).map_err(|e| e.to_string())?;
+            if let Err(e) = self
+                .library
+                .change(|lib| lib.book.move_path(src, Some(&dst)))
+            {
+                self.notify(e.to_string());
+            }
             if self.opts.stars.contains(src) {
                 self.update_favorite(&src.clone(), Some(dst.clone()));
             }

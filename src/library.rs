@@ -14,6 +14,8 @@ pub struct Recent {
 #[derive(Default, Serialize, Deserialize)]
 pub struct Library {
     pub recent: Vec<Recent>,
+    #[serde(default)]
+    pub book: organize::Collection,
     pub stars: HashSet<PathBuf>,
     #[serde(skip)]
     pub dir: Option<PathBuf>,
@@ -34,11 +36,11 @@ impl Library {
         library.dir = dir;
         library
     }
-    fn read(dir: &Path) -> Option<Self> {
+    pub fn read(dir: &Path) -> Option<Self> {
         serde_json::from_slice(&fs::read(dir.join("library.json")).ok()?).ok()
     }
     // Merge changes while holding the same short-lived lock in every window.
-    fn change(&mut self, apply: impl FnOnce(&mut Self)) -> std::io::Result<()> {
+    pub fn change(&mut self, apply: impl FnOnce(&mut Self)) -> std::io::Result<()> {
         let Some(dir) = self.dir.clone() else {
             apply(self);
             return Ok(());
@@ -50,19 +52,33 @@ impl Library {
             .truncate(false)
             .open(dir.join("library.lock"))?;
         lock.lock()?;
-        if let Some(saved) = Self::read(&dir) {
-            self.recent = saved.recent;
-            self.stars = saved.stars;
-        }
-        apply(self);
+        let mut next = if dir.join("library.json").try_exists()? {
+            Self::read(&dir).ok_or_else(|| {
+                std::io::Error::other(tr(
+                    "资料库无法读取，已保留原文件",
+                    "Cannot read library. Existing file preserved.",
+                ))
+            })?
+        } else {
+            Self {
+                stars: self.stars.clone(),
+                ..Self::default()
+            }
+        };
+        apply(&mut next);
         let tmp = dir.join(format!("library-{}.tmp", std::process::id()));
-        fs::write(&tmp, serde_json::to_vec(self)?)?;
-        fs::rename(tmp, dir.join("library.json"))
+        fs::write(&tmp, serde_json::to_vec(&next)?)?;
+        fs::rename(tmp, dir.join("library.json"))?;
+        self.recent = next.recent;
+        self.stars = next.stars;
+        self.book = next.book;
+        Ok(())
     }
     pub fn refresh(&mut self) {
         if let Some(saved) = self.dir.as_deref().and_then(Self::read) {
             self.recent = saved.recent;
             self.stars = saved.stars;
+            self.book = saved.book;
         }
     }
     pub fn save_mark(&mut self, folder: PathBuf, mark: Option<Mark>) -> std::io::Result<()> {
@@ -90,6 +106,7 @@ impl Gallery {
     pub fn remember_position(&mut self) {
         if !self.opts.history
             || self.starred
+            || self.desk.album.is_some()
             || self.album == 0
             || self.opts.folder == catalog::examples()
         {

@@ -20,15 +20,19 @@ mod extra;
 mod thumbnail;
 use appearance::{Preferences, Theme};
 use display::{Display, Motion, Scale};
+mod bindings;
 mod dialogs;
 mod index;
 mod library;
 mod loader;
+mod organize;
 mod photo;
 mod settings;
+mod similar;
 mod system;
 mod timeline;
 mod ui;
+mod updates;
 mod viewer_tools;
 mod wall;
 mod watch;
@@ -51,6 +55,9 @@ const WHITE: Color32 = Color32::from_rgb(248, 246, 255);
 #[serde(default)]
 struct Options {
     folder: PathBuf,
+    bindings: bindings::Bindings,
+    auto_updates: bool,
+    similarity: u8,
     stars: HashSet<PathBuf>,
     size: f32,
     wheel: wheel::Action,
@@ -74,6 +81,9 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             folder: catalog::examples(),
+            bindings: bindings::Bindings::default(),
+            auto_updates: false,
+            similarity: 90,
             stars: HashSet::new(),
             size: 206.,
             wheel: wheel::Action::Zoom,
@@ -113,6 +123,13 @@ enum Cmd {
     Info,
     Compare,
     Duplicates,
+    Albums,
+    Mark,
+    Filter,
+    Similar,
+    Updates,
+    Bindings,
+    Label(organize::Change),
     Delete,
     Copy,
     Other,
@@ -134,6 +151,9 @@ enum Cmd {
 struct Gallery {
     opts: Options,
     library: library::Library,
+    desk: organize::Desk,
+    updates: updates::Updates,
+    similar: Option<similar::Similar>,
     monitor: watch::Monitor,
     timeline: timeline::Navigation,
     marquee: cards::Marquee,
@@ -232,8 +252,12 @@ impl Gallery {
     }
     fn start(ctx: &Context, opts: Options, path: PathBuf) -> Self {
         let library = library::Library::open((!cfg!(test)).then(home), &opts.stars);
+        ctx.data_mut(|data| data.insert_temp(Id::new("shortcuts"), opts.bindings.clone()));
         let mut app = Self {
             library,
+            desk: organize::Desk::default(),
+            updates: updates::Updates::default(),
+            similar: None,
             monitor: watch::Monitor::default(),
             timeline: timeline::Navigation::default(),
             marquee: cards::Marquee::default(),
@@ -294,11 +318,20 @@ impl Gallery {
         self.open_album(ctx, path, false);
     }
     fn switch_collection(&mut self, ctx: &Context, favorites: bool) {
-        if favorites != self.starred {
+        if favorites != self.starred || self.desk.album.is_some() {
             self.open_album(ctx, self.opts.folder.clone(), favorites);
         }
     }
     fn open_album(&mut self, ctx: &Context, path: PathBuf, favorites: bool) {
+        self.open_source(ctx, path, favorites, None);
+    }
+    fn open_source(
+        &mut self,
+        ctx: &Context,
+        path: PathBuf,
+        favorites: bool,
+        album: Option<String>,
+    ) {
         self.details = false;
         self.comparison = None;
         self.film = viewer_tools::Film::default();
@@ -307,6 +340,10 @@ impl Gallery {
         self.opts.stars = self.library.stars.clone();
         self.library.last = None;
         self.library.restore = None;
+        self.desk = organize::Desk {
+            album,
+            ..Default::default()
+        };
         self.monitor = watch::Monitor::default();
         self.marquee = cards::Marquee::default();
         self.timeline = timeline::Navigation::default();
@@ -333,7 +370,7 @@ impl Gallery {
             path
         };
         self.opts.folder = root.clone();
-        if self.opts.history && !favorites && self.wanted.is_none() {
+        if self.opts.history && !favorites && self.desk.album.is_none() && self.wanted.is_none() {
             self.library.restore = self
                 .library
                 .recent
@@ -341,7 +378,19 @@ impl Gallery {
                 .find(|e| e.folder == root)
                 .and_then(|e| e.mark.clone());
         }
-        let stars = favorites.then(|| self.opts.stars.clone());
+        let stars = self
+            .desk
+            .album
+            .as_ref()
+            .map(|key| {
+                self.library
+                    .book
+                    .albums
+                    .get(key)
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .or_else(|| favorites.then(|| self.opts.stars.clone()));
         let recursive = self.opts.recursive;
         let use_index = self.opts.display.index;
         let first = self.wanted.clone();
@@ -390,11 +439,14 @@ impl Gallery {
         self.order = (0..items.len())
             .filter(|&i| {
                 let it = &items[i];
+                let note = self.library.book.note(&it.path);
                 (!self.starred || self.opts.stars.contains(&it.path))
+                    && self.desk.filter.matches(it, note)
                     && (q.is_empty()
                         || it.display_name().to_lowercase().contains(&q)
                         || name(&it.path).to_lowercase().contains(&q)
                         || it.location().to_lowercase().contains(&q)
+                        || note.tags.to_lowercase().contains(&q)
                         || it.time.contains(&q))
             })
             .collect();
@@ -419,6 +471,14 @@ impl Gallery {
                 }
             }
         }
+        if self.current.is_none()
+            && (!self.selected.is_empty() || self.anchor.is_some())
+            && self.order.len() != self.items.len()
+        {
+            let visible: HashSet<_> = self.order.iter().copied().collect();
+            self.selected.retain(|i| visible.contains(i));
+            self.anchor = self.anchor.filter(|i| visible.contains(i));
+        }
         self.wall.sections.clear();
         if self.opts.sort >= 4 {
             self.wall.sections = timeline::sections(&self.items, &self.order, self.opts.sort == 5);
@@ -433,10 +493,15 @@ impl Gallery {
         self.loader.refocus();
         self.motion.reset();
         self.pace.advance(Instant::now());
+        if id >= self.items.len() {
+            self.pan = Vec2::ZERO;
+            self.zoom = 0.;
+            return;
+        }
         self.current = Some(id);
         self.zoom = 0.;
         self.pan = Vec2::ZERO;
-        self.angle = 0;
+        self.angle = self.library.book.note(&self.items[id].path).rotation % 4;
         self.tick = Instant::now();
     }
     fn step(&mut self, n: isize) {
@@ -483,6 +548,7 @@ impl Gallery {
                 if self.opts.sort == 0
                     && self.search.is_empty()
                     && !self.starred
+                    && !self.desk.filter.active()
                     && self.wanted.is_none()
                 {
                     self.order.extend(old..self.items.len());
@@ -521,6 +587,22 @@ impl Gallery {
                 if let Some(p) = rfd::FileDialog::new().pick_folder() {
                     self.load(ctx, p)
                 }
+            }
+            Mark | Albums | Filter => self.desk_start(c),
+            Label(change) => self.apply_change(change),
+            Updates => {
+                self.updates.check();
+                self.dialog = Some(c)
+            }
+            Bindings => self.dialog = Some(c),
+            Similar => {
+                if self.loading.is_some() || self.job.is_some() {
+                    return Err(
+                        tr("请等待当前任务完成", "Wait for the current task to finish").into(),
+                    );
+                }
+                self.similar.get_or_insert_with(similar::Similar::default);
+                self.dialog = Some(c);
             }
             Demo => self.load(ctx, catalog::examples()),
             Refresh => self.monitor.refresh(),
@@ -711,6 +793,7 @@ impl eframe::App for Gallery {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.sync_view(ctx);
         self.poll(ctx);
+        self.poll_updates(ctx);
         if self.comparison.is_none() {
             self.watch_folder(ctx);
         }
@@ -735,6 +818,9 @@ impl eframe::App for Gallery {
                         self.comparison = Some(comparison)
                     } else {
                         self.loader.refocus();
+                        if self.similar.is_some() {
+                            self.cmd = Some(Cmd::Similar);
+                        }
                         ui.ctx().request_repaint();
                     }
                 } else if self.current.is_some() {

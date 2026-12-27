@@ -214,6 +214,13 @@ impl Scan {
                 }
                 Event::Done(paths, failed) => {
                     let count = paths.len();
+                    if let Err(e) = app.library.change(|lib| {
+                        for path in &paths {
+                            lib.book.move_path(path, None)
+                        }
+                    }) {
+                        app.notify(e.to_string());
+                    }
                     for path in paths {
                         if app.opts.stars.contains(&path) {
                             app.update_favorite(&path, None)

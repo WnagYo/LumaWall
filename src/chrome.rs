@@ -196,73 +196,111 @@ impl Gallery {
                 y + 55. + if fav { 43. } else { 0. },
                 icon,
                 label,
-                self.starred == fav,
+                self.desk.album.is_none() && self.starred == fav,
             )
             .clicked()
             {
                 self.switch_collection(ui.ctx(), fav);
             }
         }
+        let h = r.height();
+        if nav(
+            ui,
+            y + 141.,
+            Icon::Album,
+            tr("我的相册", "Albums"),
+            self.desk.album.is_some(),
+        )
+        .clicked()
+        {
+            self.cmd = Some(Cmd::Albums)
+        }
         p.hline(
             x + 22. ..=r.right() - 22.,
-            y + 137.,
+            y + 171.,
             Stroke::new(1_f32, t.rule()),
         );
         if nav(
             ui,
-            y + 176.,
-            Icon::Image,
-            tr("打开图片", "Open image"),
+            y + 202.,
+            Icon::Label,
+            tr("评分与标记", "Rate & label"),
             false,
         )
         .clicked()
         {
-            self.cmd = Some(Cmd::Open)
+            self.cmd = Some(Cmd::Mark)
         }
-        let b = nav(
+        if nav(
             ui,
-            y + 219.,
-            Icon::Layers,
-            tr("批量处理", "Batch tools"),
+            y + 245.,
+            Icon::Similar,
+            tr("相似图片", "Similar photos"),
             false,
-        );
-        popup(ui, &b, |ui| batch(ui, &mut self.cmd));
-        if nav(ui, y + 262., Icon::Play, tr("幻灯片", "Slideshow"), false).clicked() {
-            self.cmd = Some(Cmd::Play)
+        )
+        .clicked()
+        {
+            self.cmd = Some(Cmd::Similar)
         }
-        if self.opts.history {
+        if h >= 515.
+            && nav(
+                ui,
+                y + 288.,
+                Icon::Compare,
+                tr("双图对比", "Compare"),
+                false,
+            )
+            .clicked()
+        {
+            self.cmd = Some(Cmd::Compare)
+        }
+        if h >= 558.
+            && nav(
+                ui,
+                y + 331.,
+                Icon::Copy,
+                tr("查找重复图片", "Find duplicates"),
+                false,
+            )
+            .clicked()
+        {
+            self.cmd = Some(Cmd::Duplicates)
+        }
+        if h >= 601. {
             let b = nav(
                 ui,
-                y + 305.,
+                y + 374.,
+                Icon::Layers,
+                tr("批量处理", "Batch tools"),
+                false,
+            );
+            popup(ui, &b, |ui| batch(ui, &mut self.cmd));
+        }
+        if h >= 644. && self.opts.history {
+            let b = nav(
+                ui,
+                y + 417.,
                 Icon::Folder,
                 tr("最近打开", "Recent folders"),
                 false,
             );
             self.recent_menu(ui, &b);
         }
-        if r.height() >= 607. {
-            if nav(
+        if h >= 687. && nav(ui, y + 460., Icon::Play, tr("幻灯片", "Slideshow"), false).clicked()
+        {
+            self.cmd = Some(Cmd::Play)
+        }
+        if h >= 730.
+            && nav(
                 ui,
-                y + 348.,
-                Icon::Compare,
-                tr("双图对比", "Compare"),
+                y + 503.,
+                Icon::Image,
+                tr("打开图片", "Open image"),
                 false,
             )
             .clicked()
-            {
-                self.cmd = Some(Cmd::Compare)
-            }
-            if nav(
-                ui,
-                y + 391.,
-                Icon::Copy,
-                tr("查找重复图片", "Find duplicates"),
-                false,
-            )
-            .clicked()
-            {
-                self.cmd = Some(Cmd::Duplicates)
-            }
+        {
+            self.cmd = Some(Cmd::Open)
         }
         let b = nav(
             ui,
@@ -476,7 +514,23 @@ impl Gallery {
             self.search.clear();
             self.reset_filter()
         }
-        let mut title = if self.starred {
+        let filter = Bar { ui, t }.tool(
+            search.left() - 23.,
+            y,
+            Icon::Funnel,
+            tr("智能筛选", "Filters"),
+            self.desk.filter.active(),
+        );
+        if filter.clicked() {
+            self.cmd = Some(Cmd::Filter)
+        }
+        if filter.secondary_clicked() {
+            self.desk.filter = organize::Filter::default();
+            self.reset_filter();
+        }
+        let mut title = if let Some(album) = &self.desk.album {
+            album.clone()
+        } else if self.starred {
             tr("我的收藏", "Favorites").to_owned()
         } else if self.opts.folder == catalog::examples() {
             tr("示例画廊", "Sample gallery").to_owned()
@@ -492,7 +546,7 @@ impl Gallery {
             fmt_tr!("{} 张", "{} photos", self.order.len())
         };
         let g = p.layout_no_wrap(count, FontId::proportional(13.), t.muted());
-        let limit = search.left() - start - g.size().x - 44.;
+        let limit = search.left() - start - g.size().x - 67.;
         let width = single_line(
             &p,
             pos2(start, y),
@@ -759,6 +813,17 @@ impl Gallery {
         let step = if r.width() < 860. { 34. } else { 39. };
         let right = end - 122.;
         if b.tool(
+            right - step * 4. - 17.,
+            y,
+            Icon::Label,
+            tr("评分与标记", "Rate & label"),
+            self.library.book.note(&it.path) != &organize::Note::default(),
+        )
+        .clicked()
+        {
+            self.cmd = Some(Cmd::Mark)
+        }
+        if b.tool(
             right - step * 3. - 17.,
             y,
             Icon::Heart,
@@ -773,7 +838,7 @@ impl Gallery {
             right - step * 2. - 17.,
             y,
             Icon::Info,
-            tr("图片信息  I", "Photo information  I"),
+            tr("图片信息", "Photo information"),
             self.details,
         )
         .clicked()
@@ -895,10 +960,7 @@ impl Gallery {
         )
         .clicked()
         {
-            self.angle = (self.angle + 1) % 4;
-            self.motion.reset();
-            self.pan = Vec2::ZERO;
-            self.zoom = 0.;
+            self.cmd = Some(Cmd::Label(organize::Change::Rotate));
         }
         if b.tool(
             end - 17.,

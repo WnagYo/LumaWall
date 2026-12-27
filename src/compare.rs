@@ -56,12 +56,15 @@ impl Compare {
                 .copied()
                 .unwrap_or(app.order[pos.saturating_sub(1)])
         };
-        Ok(Self {
-            ids: [first, second],
+        Ok(Self::pair([first, second]))
+    }
+    pub fn pair(ids: [usize; 2]) -> Self {
+        Self {
+            ids,
             active: 1,
             linked: true,
             cameras: Default::default(),
-        })
+        }
     }
     pub(super) fn step(&mut self, order: &[usize], delta: isize) {
         let i = self.active;
@@ -141,7 +144,12 @@ impl Compare {
         });
         let sizes = [0, 1].map(|i| {
             let item = &app.items[self.ids[i]];
-            vec2(item.w.max(1) as _, item.h.max(1) as _)
+            let s = vec2(item.w.max(1) as _, item.h.max(1) as _);
+            if app.library.book.note(&item.path).rotation % 2 == 1 {
+                vec2(s.y, s.x)
+            } else {
+                s
+            }
         });
         let fit = [0, 1].map(|i| Scale::Fit.factor(sizes[i], images[i].size(), 1.));
         for i in 0..2 {
@@ -237,11 +245,12 @@ impl Compare {
             match full.or_else(|| app.loader.preview(&item.path)) {
                 Some(Ok(tex)) => {
                     let dest = Rect::from_center_size(area.center() + cam.offset * size, size);
-                    p.image(
+                    crate::viewer_tools::photo_mesh(
+                        &p,
                         tex.id(),
-                        dest,
-                        Rect::from_min_max(Pos2::ZERO, pos2(1., 1.)),
-                        Color32::WHITE,
+                        dest.center(),
+                        dest.size(),
+                        app.library.book.note(&item.path).rotation,
                     );
                 }
                 Some(Err(_)) => {

@@ -1180,3 +1180,121 @@ fn raw_thumbnail_can_use_preview_without_changing_original() {
     assert_eq!(thumbnail::load(&path, None).unwrap().width(), 1024);
     assert_eq!(fs::read(path).unwrap(), data);
 }
+
+#[test]
+fn keyboard_ratings_and_rotations_survive_filtering_and_restart() {
+    use organize::Change;
+    let dir = Directory::new();
+    let path = dir.0.join("山.png");
+    DynamicImage::new_rgb8(60, 30).save(&path).unwrap();
+    let original = fs::read(&path).unwrap();
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.library = library::Library::open(Some(dir.0.clone()), &HashSet::new());
+    app.filter();
+    assert_eq!(app.order, vec![0]);
+    app.selected.insert(0);
+    let press = |app: &mut Gallery, key| {
+        let input = RawInput {
+            events: [true, false]
+                .into_iter()
+                .map(|pressed| Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: Modifiers::default(),
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| app.keys(ctx));
+        let cmd = app.cmd.take().unwrap();
+        app.action(&ctx, cmd).unwrap();
+    };
+    for key in [Key::Num4, Key::Num8, Key::P, Key::R] {
+        press(&mut app, key);
+    }
+    app.desk.tags = "旅行 Hiking".into();
+    app.apply_change(Change::Tags);
+    app.library = library::Library::open(Some(dir.0.clone()), &HashSet::new());
+    let note = app.library.book.note(&path);
+    assert_eq!(
+        (note.stars, note.color, note.flag, note.rotation),
+        (4, 3, 1, 1)
+    );
+    app.search = "hiking".into();
+    app.desk.filter = organize::Filter {
+        stars: 4,
+        flag: 1,
+        color: 3,
+        direction: 2,
+        tag: "旅行".into(),
+        format: "PNG".into(),
+        ..Default::default()
+    };
+    app.filter();
+    assert_eq!(app.order, vec![0]);
+    app.view(0);
+    assert_eq!(app.angle, 1);
+    press(&mut app, Key::X);
+    app.action(&ctx, Cmd::Wall).unwrap();
+    assert!(app.order.is_empty() && app.selected.is_empty() && app.targets().is_empty());
+    assert_eq!(fs::read(&path).unwrap(), original);
+}
+
+#[test]
+fn virtual_albums_merge_across_windows_and_preserve_corrupt_library() {
+    let dir = Directory::new();
+    let sub = dir.0.join("sub");
+    fs::create_dir(&sub).unwrap();
+    let a = dir.0.join("a.png");
+    let b = sub.join("b.png");
+    for p in [&a, &b] {
+        DynamicImage::new_rgb8(15, 20).save(p).unwrap();
+    }
+    let file = dir.0.join("library.json");
+    fs::write(&file, r#"{"recent":[],"stars":[]}"#).unwrap();
+    let open = || library::Library::open(Some(dir.0.clone()), &HashSet::new());
+    let mut first = open();
+    let mut second = open();
+    first
+        .change(|lib| {
+            lib.book
+                .albums
+                .insert("Test".into(), HashSet::from([a.clone(), b.clone()]));
+            lib.book
+                .albums
+                .insert("Other".into(), HashSet::from([b.clone()]));
+            lib.book.notes.entry(b.clone()).or_default().stars = 5;
+        })
+        .unwrap();
+    second.favorite(&a, Some(a.clone())).unwrap();
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    app.library = open();
+    app.open_source(&ctx, dir.0.clone(), false, Some("Test".into()));
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    assert_eq!(app.order.len(), 2);
+    assert!(app.library.stars.contains(&a));
+    let dest = sub.join("new.png");
+    first
+        .change(|lib| lib.book.move_path(&b, Some(&dest)))
+        .unwrap();
+    let saved = open();
+    assert_eq!(saved.book.note(&dest).stars, 5);
+    assert_eq!(saved.book.albums.len(), 2);
+    assert!(
+        saved
+            .book
+            .albums
+            .values()
+            .all(|items| items.contains(&dest) && !items.contains(&b))
+    );
+    assert!(b.is_file() && !dest.exists());
+    fs::write(&file, "invalid json").unwrap();
+    assert!(second.change(|_| {}).is_err());
+    assert_eq!(fs::read_to_string(file).unwrap(), "invalid json");
+}

@@ -159,19 +159,39 @@ impl Gallery {
             p.rect_filled(card, 8, t.panel());
             let active = j == pos;
             if let Some(Ok(tex)) = self.loader.get(&item.path, false) {
+                let angle = self.library.book.note(&item.path).rotation;
                 let box_rect = card.shrink(4.);
+                let box_rect = if angle % 2 == 1 {
+                    Rect::from_center_size(
+                        box_rect.center(),
+                        vec2(box_rect.height(), box_rect.width()),
+                    )
+                } else {
+                    box_rect
+                };
                 let size = tex.size_vec2();
                 let (u, v) = (box_rect.width() / size.x, box_rect.height() / size.y);
                 let uv = Rect::from_center_size(pos2(0.5, 0.5), vec2(u, v) / u.max(v));
-                Image::new(&tex)
-                    .uv(uv)
-                    .corner_radius(5)
-                    .tint(if active || hit.hovered() {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_gray(214)
-                    })
-                    .paint_at(&clipped, box_rect);
+                let tint = if active || hit.hovered() {
+                    Color32::WHITE
+                } else {
+                    Color32::from_gray(214)
+                };
+                if angle == 0 {
+                    Image::new(&tex)
+                        .uv(uv)
+                        .corner_radius(5)
+                        .tint(tint)
+                        .paint_at(&clipped, box_rect);
+                } else {
+                    let mut mesh = Mesh::with_texture(tex.id());
+                    mesh.add_rect_with_uv(box_rect, uv, tint);
+                    mesh.rotate(
+                        emath::Rot2::from_angle(angle as f32 * std::f32::consts::FRAC_PI_2),
+                        box_rect.center(),
+                    );
+                    clipped.painter().add(mesh);
+                }
             } else {
                 p.text(
                     card.center(),

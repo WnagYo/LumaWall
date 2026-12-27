@@ -44,7 +44,11 @@ impl Gallery {
             return;
         }
         let force = self.monitor.force;
-        if !force && (!self.opts.watch || self.opts.folder == catalog::examples() && !self.starred)
+        if !force
+            && (!self.opts.watch
+                || self.opts.folder == catalog::examples()
+                    && !self.starred
+                    && self.desk.album.is_none())
         {
             return;
         }
@@ -63,11 +67,23 @@ impl Gallery {
         self.monitor.pending = Some(rx);
         let root = self.opts.folder.clone();
         let recursive = self.opts.recursive;
-        if self.starred {
+        if self.starred || self.desk.album.is_some() {
             self.library.refresh();
             self.opts.stars = self.library.stars.clone();
         }
-        let favorites = self.starred.then(|| self.opts.stars.clone());
+        let favorites = self
+            .desk
+            .album
+            .as_ref()
+            .map(|key| {
+                self.library
+                    .book
+                    .albums
+                    .get(key)
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .or_else(|| self.starred.then(|| self.opts.stars.clone()));
         let mut known: HashMap<PathBuf, (u64, Option<SystemTime>)> = self
             .items
             .iter()

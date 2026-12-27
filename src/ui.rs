@@ -82,6 +82,12 @@ fn menu_icon(cmd: Cmd) -> Icon {
         Wall => Icon::Grid,
         Settings => Icon::Settings,
         Info => Icon::Info,
+        Albums => Icon::Album,
+        Mark => Icon::Label,
+        Filter => Icon::Funnel,
+        Similar => Icon::Similar,
+        Updates => Icon::Save,
+        Bindings => Icon::Settings,
         Compare => Icon::Compare,
         Duplicates => Icon::Copy,
         Help => Icon::Help,
@@ -105,10 +111,15 @@ fn rule(ui: &mut Ui) {
 fn menu(ui: &mut Ui, cmd: &mut Option<Cmd>, rows: &[(&str, &str, Cmd)]) {
     ui.spacing_mut().item_spacing.y = 0.;
     ui.set_width(252.);
-    let h = ((ui.ctx().screen_rect().height() - 68.) / 16.)
-        .clamp(26., 32.)
+    let h = ((ui.ctx().screen_rect().height() - 76.) / 17.)
+        .clamp(24., 32.)
         .floor();
+    let bindings = ui
+        .ctx()
+        .data(|data| data.get_temp::<bindings::Bindings>(Id::new("shortcuts")))
+        .unwrap_or_default();
     for &(s, k, c) in rows {
+        let k = bindings.hint(c).unwrap_or(k);
         if s.is_empty() {
             rule(ui);
             continue;
@@ -210,6 +221,10 @@ pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
             (tr("打开图片管理器", "Show gallery"), "", Wall),
             (tr("打开文件夹…", "Open folder…"), "Ctrl+Shift+O", Folder),
             (tr("示例画廊", "Sample gallery"), "", Demo),
+            (tr("评分与标记", "Rate & label"), "L", Mark),
+            (tr("我的相册", "Albums"), "A", Albums),
+            (tr("智能筛选", "Filters"), "S", Filter),
+            (tr("相似图片", "Similar photos"), "", Similar),
             (tr("双图对比", "Compare photos"), "C", Compare),
             (tr("查找重复图片", "Find duplicates"), "Ctrl+D", Duplicates),
             #[cfg(windows)]
@@ -217,13 +232,14 @@ pub(super) fn more(ui: &mut Ui, cmd: &mut Option<Cmd>, top: bool) {
         ],
     );
     rule(ui);
-    batch(ui, cmd);
+    ui.menu_button(tr("批量处理", "Batch tools"), |ui| batch(ui, cmd));
     rule(ui);
     menu(
         ui,
         cmd,
         &[
             (tr("设置…", "Settings…"), "", Settings),
+            (tr("检查更新", "Check for updates"), "", Updates),
             (tr("帮助与快捷键", "Help and shortcuts"), "F1", Help),
         ],
     );
@@ -234,6 +250,7 @@ pub(super) fn context(ui: &mut Ui, cmd: &mut Option<Cmd>) {
         cmd,
         &[
             (tr("复制", "Copy"), "Ctrl+C", Copy),
+            (tr("评分与标记", "Rate & label"), "L", Mark),
             (tr("另存为…", "Save as…"), "Ctrl+S", Edit(Op::Save)),
             (tr("重命名…", "Rename…"), "F2", Edit(Op::Rename)),
             ("", "", Close),
@@ -318,8 +335,10 @@ impl Gallery {
                 |ui| {
                     ui.label(if self.loading.is_some() {
                         tr("正在读取图片…", "Loading photos…")
-                    } else if !self.search.is_empty() {
+                    } else if !self.search.is_empty() || self.desk.filter.active() {
                         tr("没有匹配的照片", "No matching photos")
+                    } else if self.desk.album.is_some() {
+                        tr("相册暂无可用照片", "No available photos in this album")
                     } else if self.starred {
                         tr(
                             "点击照片上的心形图标即可收藏",
@@ -338,10 +357,14 @@ impl Gallery {
                 .max_height(height)
                 .show_viewport(ui, |ui, viewport| {
                     let width = ui.available_width() - if edge { 0. } else { 3. };
-                    let sizes = self
-                        .order
-                        .iter()
-                        .map(|&i| (self.items[i].w, self.items[i].h));
+                    let sizes = self.order.iter().map(|&i| {
+                        let it = &self.items[i];
+                        if self.library.book.note(&it.path).rotation % 2 == 1 {
+                            (it.h, it.w)
+                        } else {
+                            (it.w, it.h)
+                        }
+                    });
                     self.wall.arrange(sizes.clone(), width, self.opts.size);
                     let offset = ui.min_rect().min.to_vec2();
                     if let Some(mouse) = ui.input(|i| i.pointer.hover_pos()).filter(|p| {
@@ -397,6 +420,15 @@ impl Gallery {
                         let p = ui.painter_at(Rect::from_min_max(r.min, r.max + vec2(0., caption)));
                         p.rect_filled(r, style.radius, theme.panel());
                         match self.loader.get(&it.path, false) {
+                            Some(Ok(tex)) if self.library.book.note(&it.path).rotation != 0 => {
+                                viewer_tools::photo_mesh(
+                                    &p,
+                                    tex.id(),
+                                    r.center(),
+                                    r.size(),
+                                    self.library.book.note(&it.path).rotation,
+                                )
+                            }
                             Some(Ok(tex)) => Image::new(&tex)
                                 .fit_to_exact_size(r.size())
                                 .corner_radius(style.radius)
@@ -500,6 +532,7 @@ impl Gallery {
                             );
                         }
                         if selected || hover {
+                            organize::badge(&p, r, self.library.book.note(&it.path));
                             p.rect_stroke(
                                 r,
                                 style.radius,
@@ -536,6 +569,9 @@ impl Gallery {
                             }
                         }
                         if response.secondary_clicked() {
+                            if !self.selected.contains(&id) {
+                                self.selected.clear();
+                            }
                             self.anchor = Some(id);
                         }
                         response.context_menu(|ui| context(ui, &mut self.cmd));
@@ -818,6 +854,12 @@ impl Gallery {
                 })
                 .unwrap_or(i.modifiers)
         });
+        if !m.command && !m.alt {
+            if let Some(cmd) = self.opts.bindings.lookup(ctx, self.current.is_some()) {
+                self.cmd = Some(cmd);
+                return;
+            }
+        }
         if self.current.is_some() && !m.command && !m.alt && key(Key::F) {
             use display::StripMode;
             let mode = &mut self.opts.display.tools.strip;
@@ -862,11 +904,8 @@ impl Gallery {
                 (Key::Escape, Close),
                 (Key::F11, Full),
                 (Key::F5, Refresh),
-                (Key::T, Top),
                 (Key::F1, Help),
                 (Key::F2, Edit(Op::Rename)),
-                (Key::I, Info),
-                (Key::C, Compare),
                 (Key::Delete, Delete),
                 (Key::ArrowLeft, Prev),
                 (Key::ArrowRight, Next),

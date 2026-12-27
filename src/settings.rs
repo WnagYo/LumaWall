@@ -837,7 +837,7 @@ fn sample(p: &Painter, sheet: &TextureHandle, r: Rect, id: usize, radius: u8) {
 }
 
 impl LayoutBox {
-    fn shortcuts(&self, ui: &Ui) {
+    fn shortcuts(&self, ui: &Ui, keys: &bindings::Bindings) {
         let p = ui.painter();
         for (i, (name, key)) in [
             (tr("打开图片", "Open image"), "Ctrl + O"),
@@ -848,14 +848,23 @@ impl LayoutBox {
             ),
             (tr("全屏", "Full screen"), "F11"),
             (tr("播放幻灯片", "Slideshow"), tr("空格", "Space")),
-            (tr("图片信息侧栏", "Photo information"), "I"),
+            (
+                tr("图片信息侧栏", "Photo information"),
+                keys.hint(Cmd::Info).unwrap(),
+            ),
             (
                 tr("常驻 / 自动隐藏胶片栏", "Pin / auto-hide filmstrip"),
                 "F",
             ),
-            (tr("双图对比", "Compare photos"), "C"),
+            (
+                tr("双图对比", "Compare photos"),
+                keys.hint(Cmd::Compare).unwrap(),
+            ),
             (tr("查找重复图片", "Find duplicates"), "Ctrl + D"),
-            (tr("窗口置顶", "Always on top"), "T"),
+            (
+                tr("窗口置顶", "Always on top"),
+                keys.hint(Cmd::Top).unwrap(),
+            ),
             (tr("重新扫描", "Rescan"), "F5"),
             (tr("返回", "Back"), "Esc"),
         ]
@@ -1149,7 +1158,7 @@ impl Gallery {
                     Storage => lay.storage(ui, self),
                     #[cfg(windows)]
                     Types => lay.file_types(ui, self),
-                    Shortcuts => lay.shortcuts(ui),
+                    Shortcuts => lay.shortcuts(ui, &self.opts.bindings),
                 }
                 let bottom = size.y - 36.;
                 lay.rule(ui, bottom - 34.);
@@ -1215,6 +1224,14 @@ impl Gallery {
                     close = true;
                     rescan = true;
                 }
+                if self.page == Shortcuts && button(tr("自定义按键", "Customize"), false) {
+                    self.cmd = Some(Cmd::Bindings);
+                    close = true;
+                }
+                if self.page == General && button(tr("检查更新", "Updates"), false) {
+                    self.cmd = Some(Cmd::Updates);
+                    close = true;
+                }
                 if self.page == Shortcuts {
                     let link = Rect::from_min_size(lay.at(bottom - 16.), vec2(152., 32.));
                     if click(ui, link, "about").clicked() {
@@ -1224,7 +1241,7 @@ impl Gallery {
                     text(
                         &p,
                         lay.at(bottom),
-                        tr("关于映廊与更多快捷键", "About and more shortcuts"),
+                        tr("帮助与快捷键", "Help & shortcuts"),
                         13.,
                         theme.accent(),
                     );

@@ -10,6 +10,25 @@ On wider windows, use the sidebar for favorites, batch tools, slideshows and set
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Organizing and filtering photos in 1.8.0
+
+Select photos in the gallery or open one in the viewer. Press `L` to [rate and label](https://github.com/WnagYo/LumaWall/blob/main/docs/rate-en.png), then `S` to narrow down your selection and `A` to add it to an album.
+
+| Default keys | Action |
+| --- | --- |
+| `1`–`5` / `0` | Set or clear a rating. Favorites are independent of ratings. |
+| `6`–`9` | Apply red, yellow, green or blue. Open the rating panel to choose purple, clear a color or save text tags. |
+| `P` / `X` / `U` | Pick, reject or clear a flag. Rejecting leaves the file in place. |
+| `S` | [Filter](https://github.com/WnagYo/LumaWall/blob/main/docs/filters-en.png) by rating, flag, color, tag, date, place, camera or lens, orientation, long edge, size and format. Search also matches text tags. |
+| `A` | [Create albums](https://github.com/WnagYo/LumaWall/blob/main/docs/albums-en.png) across folders. A photo can belong to several albums. Removing an entry or deleting an album leaves the files intact. |
+| `R` | Rotate clockwise 90°. LumaWall remembers the orientation locally and leaves the original intact. |
+| `M` | [Find similar photos](https://github.com/WnagYo/LumaWall/blob/main/docs/similar-en.png) in the current list. |
+
+- **Similar photos** compares structure, color and aspect ratio locally and suggests a keeper based on resolution and sharpness. Adjust the threshold and compare candidates side by side. Matches can be wrong or incomplete. Nothing is selected by default. This tool protects favorites, picks and photos rated four or five stars. Review paths and confirm before moving selected files to the trash. Each group keeps at least one photo. Use `Ctrl+D` for exact duplicates.
+- **Local library** stores ratings, tags, rotation and album membership by path in `library.json`. Clearing caches preserves these records. Moving or renaming files externally can break references.
+- **Settings → Shortcuts** lets you customize letter keys and the middle mouse button. Choosing a key already in use swaps the actions.
+- **Settings → General → Updates** checks GitHub for releases. Automatic checks at startup are off by default and run at least 24 hours after the previous successful check. Photos and library data stay local. Downloads are checked against the SHA-256 digest provided by GitHub. Confirm to quit and start Windows Installer, or reveal the downloaded archive on macOS and Linux.
+
 ## Filmstrip and navigation in 1.7.0
 
 ![Viewer with a centered filmstrip](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/filmstrip-en.png)

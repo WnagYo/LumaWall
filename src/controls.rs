@@ -29,6 +29,7 @@ pub enum Icon {
     Sort,
     Sidebar,
     Layers,
+    Album,
     Pin,
     Down,
     Mouse,
@@ -48,6 +49,9 @@ pub enum Icon {
     Top,
     Clock,
     Adjust,
+    Funnel,
+    Label,
+    Similar,
 }
 
 // All glyphs share a 24-unit grid, optical stroke weight and round caps.
@@ -94,6 +98,35 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, c: Color32) {
     };
     use Icon::*;
     match icon {
+        Funnel => {
+            line(&[
+                (3., 5.),
+                (21., 5.),
+                (14., 13.),
+                (14., 19.),
+                (10., 21.),
+                (10., 13.),
+                (3., 5.),
+            ]);
+        }
+        Label => {
+            line(&[
+                (3., 4.),
+                (12., 4.),
+                (21., 13.),
+                (13., 21.),
+                (3., 11.),
+                (3., 4.),
+            ]);
+            circle(8., 8., 1.4);
+        }
+        Similar => {
+            rect(2., 4., 14., 14., 2.);
+            circle(16., 15., 4.5);
+            line(&[(19.5, 18.5), (22., 21.)]);
+            line(&[(4., 14.), (8., 10.), (11., 13.)]);
+        }
+
         Compare => {
             rect(2., 4., 8., 16., 2.);
             rect(14., 4., 8., 16., 2.);
@@ -222,6 +255,12 @@ pub fn draw(p: &Painter, r: Rect, icon: Icon, c: Color32) {
             if icon == Fit {
                 rect(7., 8.5, 10., 7., 1.2);
             }
+        }
+        Album => {
+            rect(2., 6., 17., 15., 3.);
+            line(&[(6., 3.), (19., 3.), (21.5, 5.5), (21.5, 16.)]);
+            circle(7., 11., 1.45);
+            line(&[(3., 19.), (8., 14.8), (10., 16.5), (14., 12.), (19., 17.)]);
         }
         Image | Monitor => {
             rect(2., 3.5, 20., if icon == Monitor { 14. } else { 17. }, 3.);
