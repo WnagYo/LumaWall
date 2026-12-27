@@ -266,9 +266,9 @@ pub fn mark(p: &Painter, center: Pos2, scale: f32) {
         ));
     }
 }
-fn shade(p: &Painter, r: Rect) {
+fn shade(p: &Painter, r: Rect, radius: u8) {
     let mut mesh = Mesh::default();
-    let bottom = r.bottom() - 7.;
+    let bottom = r.bottom() - (radius as f32).max(1.);
     let top = (bottom - 95.).max(r.top());
     for (y, a) in [(top, 0), (top + (bottom - top) * 0.55, 125), (bottom, 222)] {
         for x in [r.left(), r.right()] {
@@ -280,8 +280,8 @@ fn shade(p: &Painter, r: Rect) {
     p.rect_filled(
         Rect::from_min_max(pos2(r.left(), bottom), r.max),
         CornerRadius {
-            sw: 8,
-            se: 8,
+            sw: radius,
+            se: radius,
             nw: 0,
             ne: 0,
         },
@@ -296,8 +296,13 @@ impl Gallery {
         let muted = theme.muted();
         let accent = theme.accent();
         let caption = if paper && self.opts.meta { 47. } else { 0. };
-        self.wall.configure(theme.gap(), caption);
+        let style = self
+            .opts
+            .cards
+            .unwrap_or_else(|| cards::Cards::theme(theme));
+        self.wall.configure(style.gap as f32, caption);
         let area = self.gallery_chrome(ui);
+        let area = self.timeline_rail(ui, area);
         let mut child = ui.new_child(UiBuilder::new().max_rect(area));
         child.set_clip_rect(area);
         let ui = &mut child;
@@ -324,6 +329,7 @@ impl Gallery {
         } else {
             ScrollArea::vertical()
                 .id_salt(self.album)
+                .drag_to_scroll(!self.select_mode)
                 .auto_shrink([false, false])
                 .max_height(height)
                 .show_viewport(ui, |ui, viewport| {
@@ -361,16 +367,20 @@ impl Gallery {
                             ui.ctx().request_repaint();
                         }
                     }
+                    self.wall_position(ui, viewport, offset);
                     let rects = &self.wall.rects;
-                    ui.set_min_height(self.wall.height);
+                    ui.set_min_height(
+                        self.wall
+                            .sections
+                            .last()
+                            .map_or(self.wall.height, |s| self.wall.height.max(s.y + height)),
+                    );
                     let mut open = None;
                     let mut star = None;
-                    for (idx, rect) in rects.iter().enumerate() {
+                    for &idx in self.wall.visible(viewport.top(), viewport.bottom()) {
+                        let rect = &rects[idx];
                         let id = self.order[idx];
                         let r = rect.translate(offset);
-                        if self.reveal && Some(id) == self.anchor {
-                            ui.scroll_to_rect(r, Some(Align::Center));
-                        }
                         if !viewport
                             .intersects(Rect::from_min_max(rect.min, rect.max + vec2(0., caption)))
                         {
@@ -381,11 +391,11 @@ impl Gallery {
                             .interact(r, ui.make_persistent_id(("card", id)), Sense::click())
                             .on_hover_cursor(CursorIcon::PointingHand);
                         let p = ui.painter_at(Rect::from_min_max(r.min, r.max + vec2(0., caption)));
-                        p.rect_filled(r, theme.radius(), theme.panel());
+                        p.rect_filled(r, style.radius, theme.panel());
                         match self.loader.get(&it.path, false) {
                             Some(Ok(tex)) => Image::new(&tex)
                                 .fit_to_exact_size(r.size())
-                                .corner_radius(theme.radius())
+                                .corner_radius(style.radius)
                                 .paint_at(ui, r),
                             Some(Err(_)) => {
                                 p.text(
@@ -403,7 +413,7 @@ impl Gallery {
 
                         if self.opts.meta && (paper || (r.height() > 58. && (!edge || hover))) {
                             if !paper {
-                                shade(&p, r);
+                                shade(&p, r, style.radius);
                             }
                             let x = r.left() + if paper { 1. } else { 13. };
                             let y = if paper {
@@ -411,7 +421,7 @@ impl Gallery {
                             } else {
                                 r.bottom() - 10.
                             };
-                            let font = title_font(if paper { 14. } else { 16. });
+                            let font = title_font(style.title as f32);
                             let width = r.width() - if paper { 2. } else { 26. };
                             let info = if it.source == "拍摄" {
                                 it.timestamp().to_owned()
@@ -488,7 +498,7 @@ impl Gallery {
                         if selected || hover {
                             p.rect_stroke(
                                 r,
-                                theme.radius(),
+                                style.radius,
                                 Stroke::new(2_f32, if selected { accent } else { WHITE }),
                                 StrokeKind::Inside,
                             );
@@ -534,16 +544,22 @@ impl Gallery {
                             ));
                         }
                     }
+                    if self.select_mode {
+                        self.marquee.update(
+                            ui,
+                            offset,
+                            &self.wall,
+                            &self.order,
+                            &mut self.selected,
+                            accent,
+                        );
+                    }
                     self.reveal = false;
                     if let Some(id) = open {
                         self.view(id);
                     }
                     if let Some(path) = star {
-                        if !self.opts.stars.remove(&path) {
-                            self.opts.stars.insert(path);
-                        }
-                        self.opts.save();
-                        self.filter();
+                        self.toggle_favorite(&path);
                     }
                 });
         }

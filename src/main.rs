@@ -6,6 +6,7 @@ use i18n::{Language, tr};
 mod appearance;
 #[cfg(windows)]
 mod associations;
+mod cards;
 mod catalog;
 mod chrome;
 mod controls;
@@ -14,12 +15,15 @@ mod thumbnail;
 use appearance::{Preferences, Theme};
 use display::{Display, Motion, Scale};
 mod dialogs;
+mod library;
 mod loader;
 mod photo;
 mod settings;
 mod system;
+mod timeline;
 mod ui;
 mod wall;
+mod watch;
 mod wheel;
 use catalog::{Item, home, name};
 use crossbeam_channel::{Receiver, unbounded};
@@ -53,6 +57,9 @@ struct Options {
     autoplay: bool,
     auto_hide_bars: bool,
     remember: bool,
+    cards: Option<cards::Cards>,
+    history: bool,
+    watch: bool,
     sort: usize,
 }
 impl Default for Options {
@@ -73,6 +80,9 @@ impl Default for Options {
             autoplay: true,
             auto_hide_bars: true,
             remember: true,
+            cards: None,
+            history: true,
+            watch: true,
             sort: 0,
         }
     }
@@ -113,6 +123,10 @@ enum Cmd {
 }
 struct Gallery {
     opts: Options,
+    library: library::Library,
+    monitor: watch::Monitor,
+    timeline: timeline::Navigation,
+    marquee: cards::Marquee,
     last_view: Preferences,
     last_check: Instant,
     page: settings::Page,
@@ -163,7 +177,7 @@ impl Gallery {
             .ok()
             .and_then(|v| serde_json::from_slice(&v).ok())
             .unwrap_or_default();
-        opts.sort = opts.sort.min(3);
+        opts.sort = opts.sort.min(5);
         opts.size = opts.size.clamp(wall::MIN, wall::MAX);
         if let Some(p) = Preferences::read(&home()) {
             p.apply(&mut opts);
@@ -201,7 +215,12 @@ impl Gallery {
         app
     }
     fn start(ctx: &Context, opts: Options, path: PathBuf) -> Self {
+        let library = library::Library::open((!cfg!(test)).then(home), &opts.stars);
         let mut app = Self {
+            library,
+            monitor: watch::Monitor::default(),
+            timeline: timeline::Navigation::default(),
+            marquee: cards::Marquee::default(),
             last_view: Preferences::of(&opts),
             last_check: Instant::now(),
             page: settings::Page::General,
@@ -245,10 +264,28 @@ impl Gallery {
             clipboard: None,
             reveal: false,
         };
+        app.opts.stars = app.library.stars.clone();
         app.load(ctx, path);
         app
     }
     fn load(&mut self, ctx: &Context, path: PathBuf) {
+        self.open_album(ctx, path, false);
+    }
+    fn switch_collection(&mut self, ctx: &Context, favorites: bool) {
+        if favorites != self.starred {
+            self.open_album(ctx, self.opts.folder.clone(), favorites);
+        }
+    }
+    fn open_album(&mut self, ctx: &Context, path: PathBuf, favorites: bool) {
+        self.remember_position();
+        self.library.refresh();
+        self.opts.stars = self.library.stars.clone();
+        self.library.last = None;
+        self.library.restore = None;
+        self.monitor = watch::Monitor::default();
+        self.marquee = cards::Marquee::default();
+        self.timeline = timeline::Navigation::default();
+        self.wall.sections.clear();
         let (tx, rx) = unbounded();
         self.loading = Some(rx);
         self.items.clear();
@@ -257,25 +294,34 @@ impl Gallery {
         self.selected.clear();
         self.anchor = None;
         self.search.clear();
-        self.starred = false;
+        self.starred = favorites;
         self.loader.reset();
         self.player = None;
         self.wall.clear();
         self.play = false;
         self.select_mode = false;
         self.album += 1;
-        self.wanted = path.is_file().then_some(path.clone());
+        self.wanted = (!favorites && path.is_file()).then_some(path.clone());
         let root = if self.wanted.is_some() {
             path.parent().unwrap_or(&path).to_owned()
         } else {
             path
         };
         self.opts.folder = root.clone();
+        if self.opts.history && !favorites && self.wanted.is_none() {
+            self.library.restore = self
+                .library
+                .recent
+                .iter()
+                .find(|e| e.folder == root)
+                .and_then(|e| e.mark.clone());
+        }
+        let stars = favorites.then(|| self.opts.stars.clone());
         let recursive = self.opts.recursive;
         let first = self.wanted.clone();
         let ctx = ctx.clone();
         thread::spawn(move || {
-            if root == catalog::examples() {
+            if !favorites && root == catalog::examples() {
                 let _ = catalog::samples();
             }
             if let Some(p) = first.clone() {
@@ -284,7 +330,16 @@ impl Gallery {
                 }
                 ctx.request_repaint();
             }
-            let files = catalog::scan(&root, recursive);
+            let files = if let Some(stars) = stars {
+                let mut files: Vec<_> = stars
+                    .into_iter()
+                    .filter(|p| p.is_file() && catalog::supported(p))
+                    .collect();
+                files.sort_by(|a, b| natord::compare(&name(a), &name(b)).then(a.cmp(b)));
+                files
+            } else {
+                catalog::scan(&root, recursive)
+            };
             for chunk in files.chunks(40) {
                 let v = chunk
                     .iter()
@@ -315,7 +370,7 @@ impl Gallery {
             })
             .collect();
         match self.opts.sort {
-            1 => self
+            1 | 4 | 5 => self
                 .order
                 .sort_by(|&i, &j| items[j].time.cmp(&items[i].time)),
             2 => self
@@ -331,6 +386,10 @@ impl Gallery {
                     })
                 }
             }
+        }
+        self.wall.sections.clear();
+        if self.opts.sort >= 4 {
+            self.wall.sections = timeline::sections(&self.items, &self.order, self.opts.sort == 5);
         }
     }
     fn view(&mut self, id: usize) {
@@ -430,7 +489,7 @@ impl Gallery {
                 }
             }
             Demo => self.load(ctx, catalog::examples()),
-            Refresh => self.load(ctx, self.opts.folder.clone()),
+            Refresh => self.monitor.refresh(),
             Top => {
                 self.top = !self.top;
                 ctx.send_viewport_cmd(ViewportCommand::WindowLevel(if self.top {
@@ -526,13 +585,7 @@ impl Gallery {
                 let p = &it.path;
                 match c {
                     Star => {
-                        if !self.opts.stars.remove(p) {
-                            self.opts.stars.insert(p.clone());
-                        }
-                        self.opts.save();
-                        if self.current.is_none() {
-                            self.filter();
-                        }
+                        self.toggle_favorite(&p.clone());
                     }
                     Info | Delete => self.dialog = Some(c),
                     Copy => {
@@ -597,6 +650,7 @@ impl eframe::App for Gallery {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.sync_view(ctx);
         self.poll(ctx);
+        self.watch_folder(ctx);
         if self.dialog.is_none() {
             if let Some(p) = ctx.input(|i| i.raw.dropped_files.first().and_then(|f| f.path.clone()))
             {
@@ -649,6 +703,9 @@ impl eframe::App for Gallery {
         }
     }
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.remember_position();
+        self.library.refresh();
+        self.opts.stars = self.library.stars.clone();
         self.opts.save();
     }
 }

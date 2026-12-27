@@ -12,9 +12,20 @@ fn columns(width: f32, target: f32, paired: bool, gap: f32) -> usize {
     }
 }
 
+#[derive(Debug)]
+pub struct Section {
+    pub start: usize,
+    pub count: usize,
+    pub key: String,
+    pub spans: usize,
+    pub y: f32,
+}
 #[derive(Default)]
 pub struct Wall {
     pub rects: Vec<Rect>,
+    pub sections: Vec<Section>,
+    by_top: Vec<usize>,
+    max_bottom: Vec<f32>,
     pub height: f32,
     width: f32,
     target: f32,
@@ -29,9 +40,18 @@ impl Wall {
         }
     }
     pub fn clear(&mut self) {
-        self.rects.clear()
+        self.rects.clear();
+        self.by_top.clear();
+        self.max_bottom.clear();
     }
 
+    pub fn visible(&self, top: f32, bottom: f32) -> &[usize] {
+        let start = self.max_bottom.partition_point(|&y| y < top);
+        let end = self
+            .by_top
+            .partition_point(|&i| self.rects[i].top() <= bottom);
+        &self.by_top[start.min(end)..end]
+    }
     pub fn resize(&self, steps: i32) -> f32 {
         let gap = self.spacing.unwrap_or((9., 0.)).0;
         let n = columns(self.width, self.target, self.paired, gap) as i32;
@@ -64,14 +84,33 @@ impl Wall {
         self.target = target;
         self.paired = sizes.clone().all(|(w, h)| w > h && h > 0);
         let (gap, caption) = self.spacing.unwrap_or((9., 0.));
-        let cols = columns(width, target, self.paired, gap);
-        let unit = (width + gap) / cols as f32;
+        let base = columns(width, target, self.paired, gap);
+        let mut cols = base;
+        let mut unit = (width + gap) / cols as f32;
         let mut levels = vec![0f32; cols];
         self.rects.clear();
         // A two-column tile can bridge a lower neighbor. Keep a bounded list
         // of these gaps for subsequent single-column photos.
         let mut gaps: Vec<(usize, f32, f32)> = Vec::new();
-        for (w, h) in sizes {
+        let mut sections = self.sections.iter_mut().peekable();
+        for (index, (w, h)) in sizes.enumerate() {
+            if sections.peek().is_some_and(|s| s.start == index) {
+                let y = levels.iter().copied().fold(0_f32, f32::max);
+                let section = sections.next().unwrap();
+                section.y = y;
+                // When exactly one tile would wrap, fit it in the same row if possible.
+                cols = if section.spans == base + 1
+                    && (width + gap) / (base + 1) as f32 >= MIN + gap
+                {
+                    base + 1
+                } else {
+                    base
+                };
+                unit = (width + gap) / cols as f32;
+                levels.resize(cols, 0.);
+                levels.fill(y + 44.);
+                gaps.clear();
+            }
             let span = if w > h && h > 0 && cols > 1 { 2 } else { 1 };
             let tw = unit * span as f32 - gap;
             let th = if w == 0 || h == 0 {
@@ -119,6 +158,22 @@ impl Wall {
                 vec2(tw, th),
             ));
         }
+        self.by_top = (0..self.rects.len()).collect();
+        self.by_top.sort_unstable_by(|&a, &b| {
+            self.rects[a]
+                .top()
+                .total_cmp(&self.rects[b].top())
+                .then(a.cmp(&b))
+        });
+        let mut max = 0_f32;
+        self.max_bottom = self
+            .by_top
+            .iter()
+            .map(|&i| {
+                max = max.max(self.rects[i].bottom() + caption);
+                max
+            })
+            .collect();
         self.height = (levels.into_iter().fold(0., f32::max) - gap).max(0.);
     }
 }

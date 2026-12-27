@@ -88,7 +88,7 @@ impl Gallery {
                         ui.label(fmt_tr!("将「{}」移至系统回收站？", "Move “{}” to the trash?",name(&self.items[i].path)));
                         if ui.button(RichText::new(tr("确认移至回收站", "Move to trash")).color(Color32::LIGHT_RED)).clicked(){
                             match trash::delete(&self.items[i].path){
-                                Ok(())=>{self.opts.stars.remove(&self.items[i].path);refresh=true;finish=true;}
+                                Ok(())=>{self.update_favorite(&self.items[i].path.clone(),None);refresh=true;finish=true;}
                                 Err(e)=>self.notify(e.to_string())
                             }
                         }
@@ -159,8 +159,8 @@ impl Gallery {
                 return Err(tr("目标文件已存在", "The destination file already exists.").into());
             }
             fs::rename(src, &dst).map_err(|e| e.to_string())?;
-            if self.opts.stars.remove(src) {
-                self.opts.stars.insert(dst.clone());
+            if self.opts.stars.contains(src) {
+                self.update_favorite(&src.clone(), Some(dst.clone()));
             }
             self.load(ctx, dst);
             return Ok(true);

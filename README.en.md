@@ -10,6 +10,16 @@ On wider windows, use the sidebar for favorites, batch tools, slideshows and set
 
 The [viewer](https://github.com/WnagYo/LumaWall/blob/main/docs/immersive.png) hides both toolbars by default, including in full screen. Move to the [top edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-top.png) to browse photos or the [bottom edge](https://github.com/WnagYo/LumaWall/blob/main/docs/toolbar-bottom.png) to zoom, rotate or change wheel behavior. The image stays in place as the controls fade in and out. Turn off [Settings → Viewer → Auto-hide toolbars](https://github.com/WnagYo/LumaWall/blob/main/docs/viewer-settings-en.png) to keep both bars visible. The [context menu](https://github.com/WnagYo/LumaWall/blob/main/docs/menu.png) groups editing, printing and file actions.
 
+## Timeline and favorites
+
+![Gallery grouped by month with illustrative dates](https://raw.githubusercontent.com/WnagYo/LumaWall/main/docs/timeline-en.png)
+
+- Click **Timeline** to group by month or choose **By year** from the sort menu. Jump using the dates on the right. Missing capture dates use modification times. Toggle Timeline again for the continuous wall.
+- **Favorites** gathers stars across folders. Missing or offline paths are skipped. Choose **Gallery** to return. In **Select** mode, drag a rectangle to select photos. Hold Ctrl to add to the selection.
+- **Recent folders** stores up to 12 folders and their positions. Opening a file directly takes priority. Clear history in this menu or disable **Remember position** in Gallery settings. Favorites and history are stored locally in `library.json`.
+- Gallery settings control automatic refresh. The app checks every four seconds, or every twelve seconds for recursive folders or over 5,000 images. Press F5 to rescan immediately.
+- [Gallery style](https://github.com/WnagYo/LumaWall/blob/main/docs/cards-settings-en.png) adjusts gaps, corner radius and caption size. Disable customization to restore theme defaults.
+
 ## Display and performance
 
 In [Settings → Display](https://github.com/WnagYo/LumaWall/blob/main/docs/display-settings-en.png), choose Fit window, Shrink only, Actual size or Fit width. Fit width starts tall images at the top. Double-click toggles full screen by default, or switch to 100% / fit. Smooth pointer-centered zoom and cursor hiding after two seconds of full-screen inactivity are optional.
@@ -44,7 +54,7 @@ Open or drop a photo or folder. The gallery respects each photo’s orientation 
 | View information or rescan | I or F5 |
 | Select multiple photos | Ctrl + click, Shift + click for a range, Ctrl + A for all |
 
-Search by filename, date or place. Favorites are shown for the current folder. LumaWall reads EXIF locally and estimates the nearest town or city within about 50 km using GeoNames. Outside that range it shows coordinates. Missing GPS is labeled **Unknown location**. Missing capture dates fall back to the modification time. Dates and locations in the sample gallery are illustrative.
+Search by filename, date or place. Favorites include photos from all folders. LumaWall reads EXIF locally and estimates the nearest town or city within about 50 km using GeoNames. Outside that range it shows coordinates. Missing GPS is labeled **Unknown location**. Missing capture dates fall back to the modification time. Dates and locations in the sample gallery are illustrative.
 
 ## Image support
 

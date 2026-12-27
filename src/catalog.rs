@@ -129,6 +129,7 @@ pub struct Item {
     pub source: &'static str,
     pub coords: Option<(f64, f64)>,
     pub camera: String,
+    pub modified: Option<std::time::SystemTime>,
     pub bytes: u64,
 }
 impl Item {
@@ -278,20 +279,24 @@ impl Item {
             source,
             coords,
             camera: text(Tag::Model).unwrap_or_default(),
+            modified: meta.as_ref().and_then(|m| m.modified().ok()),
             bytes: meta.map(|m| m.len()).unwrap_or(0),
             path,
         }
     }
 }
 
-pub fn scan(root: &Path, recursive: bool) -> Vec<PathBuf> {
-    let mut files: Vec<_> = walkdir::WalkDir::new(root)
+pub fn paths(root: &Path, recursive: bool) -> Vec<PathBuf> {
+    walkdir::WalkDir::new(root)
         .max_depth(if recursive { usize::MAX } else { 1 })
         .into_iter()
         .filter_map(Result::ok)
         .filter(|f| f.file_type().is_file() && supported(f.path()))
         .map(|f| f.into_path())
-        .collect();
+        .collect()
+}
+pub fn scan(root: &Path, recursive: bool) -> Vec<PathBuf> {
+    let mut files = paths(root, recursive);
     files.sort_by(|a, b| natord::compare(&name(a), &name(b)));
     files
 }

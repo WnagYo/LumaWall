@@ -473,7 +473,7 @@ fn settings_at_minimum_window_size() {
     assert!(!app.opts.display.disk);
     click(&mut app, 100., 158.);
     assert_eq!(app.page, Page::Wall);
-    click(&mut app, 696., 286.);
+    click(&mut app, 696., 253.);
     assert!(app.opts.recursive);
     #[cfg(windows)]
     {
@@ -557,6 +557,8 @@ fn sidebar_viewer_and_context_controls() {
     click(&mut app, wide, pos2(65., 134.), left);
     assert!(app.starred && app.order.is_empty());
     click(&mut app, wide, pos2(65., 91.), left);
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
     assert_eq!(app.order.len(), 2);
     click(&mut app, wide, pos2(738., 36.), left);
     frame(&mut app, wide, vec![Event::Text("photo1".into())]);
@@ -689,4 +691,189 @@ fn smooth_zoom_preserves_pointer_and_resets_on_page_change() {
     app.view(0);
     assert!(app.motion.target.is_none());
     assert_eq!(app.pan, Vec2::ZERO);
+}
+
+#[test]
+fn date_groups_rail_and_visibility() {
+    let dir = Directory::new();
+    let file = dir.0.join("p.png");
+    DynamicImage::new_rgb8(100, 140).save(&file).unwrap();
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), dir.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    let base = app.items[0].clone();
+    app.items = (0..48)
+        .map(|i| {
+            let mut it = base.clone();
+            it.time = format!("{}.{:02}.01   12:30", 2026 - i / 24, 12 - i % 24 / 2);
+            it
+        })
+        .collect();
+    app.opts.sort = 4;
+    app.filter();
+    assert_eq!(app.wall.sections.len(), 24);
+    let frame = |app: &mut Gallery, events| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default()
+                    .frame(Frame::NONE)
+                    .show(ctx, |ui| app.wall(ui));
+            },
+        );
+    };
+    frame(&mut app, vec![]);
+    assert_eq!(app.wall.sections[0].count, 2);
+    let y = app.wall.sections[1].y;
+    assert!(y > app.wall.rects[0].bottom());
+    assert!(app.wall.visible(y, y + 100.).len() < 5);
+    let pos = pos2(1100., 195.);
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            vec![
+                Event::PointerMoved(pos),
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    modifiers: Modifiers::NONE,
+                },
+            ],
+        );
+    }
+    for _ in 0..6 {
+        frame(&mut app, vec![]);
+    }
+    assert_eq!(app.timeline.active, 2);
+    app.opts.sort = 5;
+    app.filter();
+    assert_eq!(app.wall.sections.len(), 2);
+    assert_eq!(app.wall.sections[1].key, "2025");
+    app.opts.sort = 0;
+    app.filter();
+    assert!(app.wall.sections.is_empty());
+}
+
+#[test]
+fn global_favorites_restore_and_folder_changes() {
+    let dir = Directory::new();
+    let a = dir.0.join("A");
+    let b = dir.0.join("B");
+    fs::create_dir_all(&a).unwrap();
+    fs::create_dir_all(&b).unwrap();
+    let p = a.join("1.png");
+    let q = b.join("2.png");
+    let img = DynamicImage::new_rgb8(32, 48);
+    img.save(&p).unwrap();
+    img.save(&q).unwrap();
+    let ctx = Context::default();
+    let mut app = Gallery::start(&ctx, Options::default(), a.clone());
+    let finish = |app: &mut Gallery| {
+        let end = Instant::now() + Duration::from_secs(5);
+        while app.loading.is_some() {
+            app.poll(&ctx);
+            assert!(Instant::now() < end);
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    finish(&mut app);
+    app.library.favorite(&p, Some(p.clone())).unwrap();
+    app.library.favorite(&q, Some(q.clone())).unwrap();
+    app.library.last = Some(library::Mark {
+        path: p.clone(),
+        offset: 0.6,
+    });
+    app.switch_collection(&ctx, true);
+    finish(&mut app);
+    assert_eq!(app.order.len(), 2);
+    assert!(app.items.iter().any(|i| i.path == q));
+    app.switch_collection(&ctx, false);
+    finish(&mut app);
+    assert_eq!(app.library.restore.as_ref().unwrap().path, p);
+    app.view(0);
+    let other = a.join("0.png");
+    img.save(&other).unwrap();
+    DynamicImage::new_rgb8(64, 48).save(&p).unwrap();
+    let refresh = |app: &mut Gallery, complete: fn(&Gallery) -> bool| {
+        let end = Instant::now() + Duration::from_secs(5);
+        app.monitor.refresh();
+        while !complete(app) {
+            app.watch_folder(&ctx);
+            assert!(Instant::now() < end);
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    refresh(&mut app, |g| g.items.len() == 2);
+    assert_eq!(app.items[app.current.unwrap()].path, p);
+    assert_eq!(app.items[app.current.unwrap()].w, 64);
+    fs::remove_file(&p).unwrap();
+    refresh(&mut app, |g| g.items.len() == 1);
+    assert_eq!(app.items[app.current.unwrap()].path, other);
+}
+
+#[test]
+fn marquee_selects_intersecting_cards_only() {
+    let folder = Directory::new();
+    let img = DynamicImage::new_rgb8(80, 100);
+    for i in 0..10 {
+        img.save(folder.0.join(format!("{i}.png"))).unwrap();
+    }
+    let ctx = Context::default();
+    ui::style(&ctx);
+    let mut app = Gallery::start(&ctx, Options::default(), folder.0.clone());
+    app.items = app.loading.take().unwrap().iter().flatten().collect();
+    app.filter();
+    app.select_mode = true;
+    let frame = |app: &mut Gallery, events| {
+        let _ = ctx.run(
+            RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1180., 734.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                CentralPanel::default()
+                    .frame(Frame::NONE)
+                    .show(ctx, |ui| app.wall(ui));
+            },
+        );
+    };
+    let a = pos2(260., 155.);
+    let b = pos2(490., 200.);
+    let click = |pos, pressed| Event::PointerButton {
+        button: PointerButton::Primary,
+        pressed,
+        pos,
+        modifiers: Modifiers::NONE,
+    };
+    frame(&mut app, vec![]);
+    frame(&mut app, vec![Event::PointerMoved(a), click(a, true)]);
+    frame(&mut app, vec![Event::PointerMoved(b)]);
+    frame(&mut app, vec![click(b, false)]);
+    assert_eq!(app.selected, HashSet::from([0, 1]));
+}
+#[test]
+fn large_wall_visible_ranges_match_slow_reference() {
+    let mut wall = wall::Wall::default();
+    wall.configure(9., 47.);
+    wall.arrange(
+        (0..10000).map(|i| if i % 4 == 0 { (1200, 600) } else { (600, 900) }),
+        1200.,
+        200.,
+    );
+    for top in [0., 1000., 50000., wall.height - 510.] {
+        let range = wall.visible(top, top + 510.);
+        assert!(range.len() < 100);
+        for (i, r) in wall.rects.iter().enumerate() {
+            if r.top() <= top + 510. && r.bottom() + 47. >= top {
+                assert!(range.contains(&i));
+            }
+        }
+    }
 }

@@ -200,8 +200,7 @@ impl Gallery {
             )
             .clicked()
             {
-                self.starred = fav;
-                self.reset_filter();
+                self.switch_collection(ui.ctx(), fav);
             }
         }
         p.hline(
@@ -230,6 +229,16 @@ impl Gallery {
         popup(ui, &b, |ui| batch(ui, &mut self.cmd));
         if nav(ui, y + 262., Icon::Play, tr("幻灯片", "Slideshow"), false).clicked() {
             self.cmd = Some(Cmd::Play)
+        }
+        if self.opts.history {
+            let b = nav(
+                ui,
+                y + 305.,
+                Icon::Folder,
+                tr("最近打开", "Recent folders"),
+                false,
+            );
+            self.recent_menu(ui, &b);
         }
         let b = nav(
             ui,
@@ -319,8 +328,7 @@ impl Gallery {
                 )
                 .clicked()
             {
-                self.starred = !self.starred;
-                self.reset_filter()
+                self.switch_collection(ui.ctx(), !self.starred);
             }
             if (Bar { ui, t })
                 .tool(
@@ -500,8 +508,10 @@ impl Gallery {
             tr("最新优先", "Newest first"),
             tr("最早优先", "Oldest first"),
             tr("地点", "Location"),
+            tr("按月分组", "By month"),
+            tr("按年分组", "By year"),
         ];
-        let old = self.opts.sort.min(3);
+        let old = self.opts.sort.min(5);
         let b = Bar { ui, t }.button(
             centered(x + 58., y, 122., 32.),
             Icon::Sort,
@@ -526,6 +536,8 @@ impl Gallery {
             }
         });
         if self.opts.sort != old {
+            self.timeline.jump = Some(0);
+            self.library.restore = None;
             self.filter()
         }
         if (Bar { ui, t })
@@ -544,19 +556,52 @@ impl Gallery {
         {
             self.opts.meta = !self.opts.meta;
         }
+        let timeline = self.opts.sort >= 4;
+        let clock = Bar { ui, t }.button(
+            centered(
+                x + if side { 331. } else { 284. },
+                y,
+                if side { 121. } else { 34. },
+                32.,
+            ),
+            Icon::Clock,
+            if side {
+                tr("时间轴", "Timeline")
+            } else {
+                ""
+            },
+            tr("时间轴", "Timeline"),
+            if timeline { Active } else { Secondary },
+        );
+        if clock.clicked() {
+            self.opts.sort = if timeline { 0 } else { 4 };
+            self.library.restore = None;
+            self.timeline.jump = Some(0);
+            self.filter();
+        }
+        if !side && self.opts.history && self.job.is_none() {
+            let b = Bar { ui, t }.tool(
+                x + 490.,
+                y,
+                Icon::Folder,
+                tr("最近打开", "Recent folders"),
+                false,
+            );
+            self.recent_menu(ui, &b);
+        }
         if self.job.is_some() {
-            ui.put(centered(x + 280., y, 18., 18.), Spinner::new());
+            ui.put(centered(x + 410., y, 18., 18.), Spinner::new());
             single_line(
                 ui.painter(),
-                pos2(x + 300., y),
-                end - x - 500.,
+                pos2(x + 424., y),
+                end - x - 620.,
                 &self.progress,
                 FontId::proportional(13.),
                 t.muted(),
             );
         } else if !side {
             let b = Bar { ui, t }.button(
-                centered(x + 331., y, 119., 32.),
+                centered(x + 370., y, 112., 32.),
                 Icon::Layers,
                 tr("批量处理", "Batch tools"),
                 tr("批量处理", "Batch tools"),
@@ -564,7 +609,7 @@ impl Gallery {
             );
             popup(ui, &b, |ui| batch(ui, &mut self.cmd));
             if (Bar { ui, t })
-                .tool(x + 421., y, Icon::Play, tr("幻灯片", "Slideshow"), false)
+                .tool(x + 451., y, Icon::Play, tr("幻灯片", "Slideshow"), false)
                 .clicked()
             {
                 self.cmd = Some(Cmd::Play)

@@ -12,6 +12,7 @@ pub enum Page {
     Types,
     Shortcuts,
     Screen,
+    Cards,
 }
 
 impl Page {
@@ -22,6 +23,7 @@ impl Page {
             Self::Viewer => (Icon::Image, tr("看图与播放", "Viewer")),
             #[cfg(windows)]
             Self::Types => (Icon::Folder, tr("文件关联", "File types")),
+            Self::Cards => (Icon::Layers, tr("照片墙样式", "Gallery style")),
             Self::Screen => (Icon::Monitor, tr("显示与性能", "Display")),
             Self::Shortcuts => (Icon::Info, tr("快捷键", "Shortcuts")),
         }
@@ -471,21 +473,89 @@ impl LayoutBox {
             &mut opts.autoplay,
         );
     }
+    fn card_style(&self, ui: &mut Ui, opts: &mut Options, sheet: Option<&TextureHandle>) {
+        let mut custom = opts.cards.is_some();
+        self.toggle(
+            ui,
+            96.,
+            tr("自定义照片墙", "Customize gallery"),
+            tr(
+                "关闭后使用当前主题的默认样式",
+                "Turn off to restore the theme defaults.",
+            ),
+            &mut custom,
+        );
+        let mut style = opts.cards.unwrap_or_else(|| cards::Cards::theme(self.t));
+        let mut sliders = ui.new_child(UiBuilder::new().max_rect(self.body));
+        if !custom {
+            sliders.disable();
+        }
+        for (y, label, val, min, max) in [
+            (162., tr("照片间距", "Spacing"), &mut style.gap, 0u8, 28u8),
+            (
+                216.,
+                tr("圆角半径", "Corner radius"),
+                &mut style.radius,
+                0,
+                22,
+            ),
+            (
+                270.,
+                tr("地点字号", "Location size"),
+                &mut style.title,
+                12,
+                21,
+            ),
+        ] {
+            self.rule(ui, y - 27.);
+            self.row(&sliders, y, label, "");
+            self.slider(&mut sliders, y, val, min..=max, " px");
+        }
+        opts.cards = custom.then_some(style);
+        if let Some(sheet) = sheet {
+            let gap = style.gap as f32;
+            let w = (self.body.width() - gap * 2.) / 3.;
+            let p = ui.painter();
+            for (i, label) in [
+                tr("喜马拉雅山", "Himalayas"),
+                tr("太平洋", "Pacific"),
+                tr("富士山", "Mount Fuji"),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let r = Rect::from_min_size(
+                    self.at(307.) + vec2(i as f32 * (w + gap), 0.),
+                    vec2(w, 94.),
+                );
+                sample(p, sheet, r, i, style.radius);
+                p.rect_filled(r, style.radius, Color32::from_black_alpha(90));
+                chrome::single_line(
+                    p,
+                    r.left_bottom() + vec2(12., -23.),
+                    w - 24.,
+                    label,
+                    ui::title_font(style.title as f32),
+                    WHITE,
+                );
+            }
+        }
+    }
     fn wall(&self, ui: &mut Ui, opts: &mut Options) {
         self.row(
             ui,
-            110.,
+            102.,
             tr("照片墙列宽", "Column width"),
             tr(
                 "按住 Ctrl 滚动可调整大小",
                 "Ctrl + wheel resizes the gallery.",
             ),
         );
-        self.slider(ui, 110., &mut opts.size, wall::MIN..=wall::MAX, " px");
-        self.rule(ui, 151.);
+        self.slider(ui, 102., &mut opts.size, wall::MIN..=wall::MAX, " px");
+        self.rule(ui, 136.);
         self.toggle(
             ui,
-            191.,
+            170.,
             tr("显示地点和时间", "Show location and date"),
             tr(
                 "没有拍摄时间的照片显示修改时间",
@@ -493,23 +563,35 @@ impl LayoutBox {
             ),
             &mut opts.meta,
         );
-        self.rule(ui, 231.);
+        self.rule(ui, 204.);
         self.toggle(
             ui,
-            271.,
+            238.,
             tr("包含子文件夹", "Include subfolders"),
             tr("重新扫描后生效", "Rescan to apply this setting."),
             &mut opts.recursive,
         );
-        self.rule(ui, 311.);
-        self.row(
+        self.rule(ui, 272.);
+        self.toggle(
             ui,
-            352.,
-            tr("照片隐私", "Privacy"),
+            306.,
+            tr("记住浏览位置", "Remember position"),
             tr(
-                "在本机读取 EXIF，使用离线城市库估算拍摄地点",
-                "EXIF and location lookups stay on your device.",
+                "按文件夹记住位置，保留最近 12 个文件夹",
+                "Remember a position in each of 12 recent folders.",
             ),
+            &mut opts.history,
+        );
+        self.rule(ui, 340.);
+        self.toggle(
+            ui,
+            374.,
+            tr("自动刷新文件夹", "Refresh automatically"),
+            tr(
+                "检测新增、修改和删除，保留当前浏览位置",
+                "Check for changes while keeping your place.",
+            ),
+            &mut opts.watch,
         );
     }
 }
@@ -747,6 +829,7 @@ impl Gallery {
                     #[cfg(windows)]
                     Types,
                     Screen,
+                    Cards,
                     Shortcuts,
                 ]
                 .into_iter()
@@ -801,7 +884,7 @@ impl Gallery {
                     close = true;
                 }
                 match self.page {
-                    General => {
+                    General | Cards => {
                         if self.sample_sheet.is_none() {
                             if let Ok(img) = image::load_from_memory(catalog::ART) {
                                 self.sample_sheet = Some(ctx.load_texture(
@@ -811,7 +894,11 @@ impl Gallery {
                                 ));
                             }
                         }
-                        lay.general(ui, &mut self.opts, self.sample_sheet.as_ref());
+                        if self.page == Cards {
+                            lay.card_style(ui, &mut self.opts, self.sample_sheet.as_ref());
+                        } else {
+                            lay.general(ui, &mut self.opts, self.sample_sheet.as_ref());
+                        }
                     }
                     Wall => lay.wall(ui, &mut self.opts),
                     Viewer => lay.viewer(ui, &mut self.opts),
